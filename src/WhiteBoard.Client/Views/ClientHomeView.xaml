@@ -18,7 +18,7 @@
                 <TextBlock FontSize="20"
                            FontWeight="SemiBold"
                            Foreground="{DynamicResource App.ForegroundBrush}"
-                           Text="星绘白板工作区" />
+                           Text="星绘正式白板工作区" />
                 <TextBlock Margin="0,6,0,0"
                            Foreground="{DynamicResource App.ForegroundBrush}"
                            Text="{Binding WorkspaceMessage}" />

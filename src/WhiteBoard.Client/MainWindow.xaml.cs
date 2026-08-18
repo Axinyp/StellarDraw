@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Windows;
-using System.Windows.Controls;
 using Axinyp.Wpf.Hosting.Abstractions.Wpf;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -11,7 +10,7 @@ namespace WhiteBoard.Client;
 
 /// <summary>
 /// WhiteBoard.Client 的主窗口宿主。
-/// Axinyp Region 与 legacy 插件视图使用不同内容槽位和生命周期；窗口不接收或暴露 plugin view handle。
+/// 正式 Shell 只承载 Axinyp Region，不直接承载 legacy plugin 视图。
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -54,8 +53,6 @@ public partial class MainWindow : Window
         Loaded += OnLoaded;
         Closed += OnClosed;
     }
-
-    internal ContentControl LegacyPluginHost => PluginHost;
 
     internal Task<bool> WaitForInitialNavigationAsync() => _initialNavigation.Task;
 

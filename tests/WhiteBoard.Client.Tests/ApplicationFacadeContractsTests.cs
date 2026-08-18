@@ -34,6 +34,9 @@ public sealed class ApplicationFacadeContractsTests
             "WhiteBoard.AI",
             "WhiteBoard.Mcp.Core",
             "WhiteBoard.Plugin",
+            "WhiteBoard.Legacy.Compatibility",
+            "WhiteBoard.Contracts",
+            "WhiteBoard.Contracts.Wpf",
         };
 
         var references = typeof(ClientHomeViewModel).Assembly.GetReferencedAssemblies();

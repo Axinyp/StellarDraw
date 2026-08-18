@@ -23,11 +23,11 @@ public sealed class MainWindowShellTests
             await WaitForInitializationAsync(viewModel);
 
             var regionHost = Assert.IsType<ContentControl>(window.FindName("MainRegionHost"));
+            Assert.Null(window.FindName("PluginHost"));
             Assert.IsType<ClientHomeView>(regionHost.Content);
             Assert.False(viewModel.HasShellError);
             Assert.False(viewModel.IsInitializing);
             Assert.True(regions.IsRegistered("WhiteBoard.Client.Main"));
-            Assert.Null(Assert.IsType<ContentControl>(window.FindName("PluginHost")).Content);
 
             window.Close();
             await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -38,7 +38,7 @@ public sealed class MainWindowShellTests
     }
 
     [Fact]
-    public async Task Shell_Loaded_WhenNavigationCannotCreateView_ShowsSafeDiagnosticAndKeepsPluginHostEmpty()
+    public async Task Shell_Loaded_WhenNavigationCannotCreateView_ShowsSafeDiagnosticAndLeavesProductShellEmpty()
     {
         await Sta.RunAsync(async () =>
         {
@@ -58,7 +58,6 @@ public sealed class MainWindowShellTests
             Assert.Equal("navigation.view-composition-failed", viewModel.ShellDiagnosticCode);
             Assert.Equal("Shell 初始化未能完成，请查看应用日志。", viewModel.ShellMessage);
             Assert.Null(Assert.IsType<ContentControl>(window.FindName("MainRegionHost")).Content);
-            Assert.Null(Assert.IsType<ContentControl>(window.FindName("PluginHost")).Content);
 
             window.Close();
             await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -73,7 +72,7 @@ public sealed class MainWindowShellTests
         var viewModel = new MainWindowViewModel();
         viewModel.ReportShellFailure("Shell 初始化未能完成，请查看应用日志。", "navigation.view-composition-failed");
 
-        viewModel.ReportShellStatus("白板插件未能加载，请查看应用日志。");
+        viewModel.ReportShellStatus("正式产品模式已就绪。");
 
         Assert.Equal("Shell 初始化未能完成，请查看应用日志。", viewModel.ShellMessage);
         Assert.Equal("navigation.view-composition-failed", viewModel.ShellDiagnosticCode);

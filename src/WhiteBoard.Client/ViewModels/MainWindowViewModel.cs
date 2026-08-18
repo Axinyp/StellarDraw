@@ -9,7 +9,7 @@ namespace WhiteBoard.Client.ViewModels;
 public partial class MainWindowViewModel : ObservableObject
 {
     [ObservableProperty]
-    private string _title = "StellarDraw · Client — Axinyp Host 已接入";
+    private string _title = "StellarDraw · 正式白板工作区";
 
     [ObservableProperty]
     private bool _isInitializing = true;

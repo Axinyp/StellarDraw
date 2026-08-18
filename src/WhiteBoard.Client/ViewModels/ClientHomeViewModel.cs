@@ -48,7 +48,7 @@ public sealed partial class ClientHomeViewModel : ObservableObject
     private bool _isLoading;
 
     [ObservableProperty]
-    private string _workspaceMessage = "正在加载白板工作区…";
+    private string _workspaceMessage = "正在加载正式白板工作区…";
 
     [ObservableProperty]
     private DocumentViewModel? _document;

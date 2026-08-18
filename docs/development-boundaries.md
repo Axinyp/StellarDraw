@@ -15,9 +15,9 @@ src/                     只包含活跃演进代码
   Axinyp.Wpf.Hosting.Abstractions/
   Axinyp.Wpf.Hosting/
   Axinyp.Wpf.Hosting.Wpf/
-  WhiteBoard.Client/     正式 Client Shell（活跃：逐步回接白板业务）
+  WhiteBoard.Client/     正式 Client Shell（唯一正式 Product Document Mode）
   WhiteBoard.Legacy.Compatibility/
-                         应用侧本地 legacy WPF plugin 生命周期适配
+                         独立兼容验证与迁移基础设施，不进入正式 Client 启动链
 legacy/                  冻结的白板基线（物理隔离，整树退出中央包管理）
   src/WhiteBoard.*/      冻结业务项目（AI/Contracts/Core/UI/Plugin/Mcp/Demo 等）
   tests/WhiteBoard.*/    冻结基线的行为验证测试
@@ -71,10 +71,7 @@ tests/TestSupport/
 
 框架提交必须只包含上述路径，或包含为框架构建、打包与验证所必需的顶层元数据。提交前必须逐文件审查暂存区；禁止使用 `git add .`。
 
-说明：`src/WhiteBoard.Client` 由早期版本的冻结清单移入活跃路径——它是 Axinyp 的
-第一个正式应用宿主，承载业务回接；例外决策记录于 `.context` 决策日志。
-它对冻结基线使用 `ProjectReference`（而非包引用），因为它与基线同仓同版本演进，
-包边界验证由 `consumers/` 承担。
+说明：`src/WhiteBoard.Client` 是 Axinyp 的第一个正式应用消费者，当前唯一正式路径是 Product Document Mode。它通过 `WhiteBoard.Client.Application.Contracts` 与 `WhiteBoard.Client.LegacyAdapters` 访问受控产品能力；Compatibility 与 frozen plugin 只在独立测试/Spike 通道验证。
 
 ## 冻结的白板基线
 
@@ -111,7 +108,9 @@ CI 必须持续运行 `legacy/StellarDraw.Legacy.slnx` 的全部测试，保证�
 - 新的白板接入必须位于 `consumers/` 或未来独立产品仓库，不能回写冻结的 `src/WhiteBoard.*`。
 - Axinyp 只依赖自己的 `Abstractions`、`Hosting`、`Hosting.Wpf` 分层；不得引用任何 `WhiteBoard.*` 项目。
 - 旧 `IWhiteboardWpfPlugin` 与 Axinyp 的 `IModule` 是不同模型：前者是运行时 WPF view-plugin，后者是 Build 前 DI 装配单元。不得通过改名、继承或双重注册将两者混为一谈。
-- 如需展示冻结白板 UI，只能通过应用侧本地的 `WhiteBoard.Legacy.Compatibility` 使用公开插件契约。该组件只引用 `WhiteBoard.Contracts` 和 `WhiteBoard.Contracts.Wpf`，不访问插件私有字段、不导出 `WhiteboardSession`、plugin instance、View、Type 或 Assembly，且不进入 Axinyp 公共 API、NuGet 包或 `consumer-smoke`。
+- 正式 Client 只通过 Product facade/runtime 访问白板能力；产品状态源由 `LegacyBoardRuntime` 私有持有，Shell 不导出 Session、PageModel、plugin instance 或 View。
+- `WhiteBoard.Legacy.Compatibility` 是独立的兼容验证/迁移基础设施，不是正式 Client 的 UI 依赖；正式 Client 不得同时激活 legacy plugin runtime 与 Product runtime。
+- 如需展示冻结白板 UI，只能在独立 Compatibility 测试或 Spike 中使用公开插件契约。该组件不访问插件私有字段、不导出 `WhiteboardSession`、plugin instance、View、Type 或 Assembly，且不进入 Axinyp 公共 API、NuGet 包或正式 Client 启动链。
 - Axinyp 的启动期插件只承诺 manifest 发现、Build 前模块装配与随 Host 停止释放；不承诺运行时热插拔，也不是不可信代码的安全沙箱。
 
 ## 提交与验证规则
