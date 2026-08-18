@@ -51,6 +51,66 @@ internal sealed class LegacyWhiteboardApplicationFacade : IWhiteboardApplication
         }
     }
 
+    public async Task<ApplicationResult<byte[]>> CapturePackageAsync(
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return ApplicationResult<byte[]>.Success(
+                await _runtime.CapturePackageAsync(cancellationToken).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException)
+        {
+            return ApplicationResult<byte[]>.Failure(ProductErrorCode.OperationCancelled);
+        }
+        catch (InvalidDataException ex)
+        {
+            _logger?.LogWarning(ex, "Whiteboard document capture produced invalid data.");
+            return ApplicationResult<byte[]>.Failure(ProductErrorCode.DocumentInvalid);
+        }
+        catch (LegacyBoardRuntimeUnavailableException ex)
+        {
+            _logger?.LogDebug(ex, "Whiteboard product runtime is unavailable.");
+            return ApplicationResult<byte[]>.Failure(ProductErrorCode.RuntimeUnavailable);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Whiteboard document package capture failed.");
+            return ApplicationResult<byte[]>.Failure(ProductErrorCode.InternalFailure);
+        }
+    }
+
+    public async Task<ApplicationResult<bool>> ReplacePackageAsync(
+        ReadOnlyMemory<byte> package,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _runtime.ReplacePackageAsync(package, cancellationToken)
+                .ConfigureAwait(false);
+            return ApplicationResult<bool>.Success(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return ApplicationResult<bool>.Failure(ProductErrorCode.OperationCancelled);
+        }
+        catch (InvalidDataException ex)
+        {
+            _logger?.LogWarning(ex, "Whiteboard document package was invalid.");
+            return ApplicationResult<bool>.Failure(ProductErrorCode.DocumentInvalid);
+        }
+        catch (LegacyBoardRuntimeUnavailableException ex)
+        {
+            _logger?.LogDebug(ex, "Whiteboard product runtime is unavailable.");
+            return ApplicationResult<bool>.Failure(ProductErrorCode.RuntimeUnavailable);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Whiteboard document package replacement failed.");
+            return ApplicationResult<bool>.Failure(ProductErrorCode.InternalFailure);
+        }
+    }
+
     private static WorkspaceSnapshotDto MapWorkspace(SessionUiSnapshot snapshot)
     {
         var pages = snapshot.Pages.Pages

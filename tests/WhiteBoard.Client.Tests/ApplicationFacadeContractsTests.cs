@@ -119,6 +119,25 @@ public sealed class ApplicationFacadeContractsTests
     }
 
     [Fact]
+    public async Task LegacyFacade_CapturesPackageAndRejectsInvalidReplacement()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade =
+            new LegacyWhiteboardApplicationFacade(runtime);
+
+        var captured = await facade.CapturePackageAsync();
+        var replacement = await facade.ReplacePackageAsync(new byte[] { 1, 2, 3 });
+        var workspace = await facade.CaptureWorkspaceAsync();
+
+        Assert.True(captured.Succeeded);
+        Assert.NotEmpty(Assert.IsType<byte[]>(captured.Value));
+        Assert.False(replacement.Succeeded);
+        Assert.Equal(ProductErrorCode.DocumentInvalid, replacement.ErrorCode);
+        Assert.True(workspace.Succeeded);
+        Assert.NotNull(workspace.Value);
+    }
+
+    [Fact]
     public async Task LegacyRuntime_DisposeIsIdempotent()
     {
         var runtime = new LegacyBoardRuntime();
@@ -166,5 +185,14 @@ public sealed class ApplicationFacadeContractsTests
                 History: new HistoryAvailabilityDto(CanUndo: false, CanRedo: false));
             return Task.FromResult(ApplicationResult<WorkspaceSnapshotDto>.Success(workspace));
         }
+
+        public Task<ApplicationResult<byte[]>> CapturePackageAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<byte[]>.Success([1, 2, 3]));
+
+        public Task<ApplicationResult<bool>> ReplacePackageAsync(
+            ReadOnlyMemory<byte> package,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<bool>.Success(true));
     }
 }

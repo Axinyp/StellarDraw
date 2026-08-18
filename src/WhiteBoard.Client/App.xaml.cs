@@ -12,6 +12,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using WhiteBoard.Client.Internal.PluginHosting;
 using WhiteBoard.Client.Application.Contracts;
+using WhiteBoard.Client.Application.Document;
 using WhiteBoard.Client.LegacyAdapters;
 using WhiteBoard.Client.ViewModels;
 using WhiteBoard.Client.Views;
@@ -102,7 +103,13 @@ public partial class App : System.Windows.Application
         builder.Services.AddSingleton<MainWindowViewModel>();
         builder.Services.AddTransient<ClientHomeViewModel>(serviceProvider =>
             new ClientHomeViewModel(
-                serviceProvider.GetRequiredService<IWhiteboardApplicationFacade>()));
+                serviceProvider.GetRequiredService<IWhiteboardApplicationFacade>(),
+                serviceProvider.GetRequiredService<IWhiteboardDocumentStore>(),
+                serviceProvider.GetRequiredService<IWhiteboardFilePicker>()));
+        builder.Services.AddSingleton<IWhiteboardDocumentStore>(
+            _ => new FileWhiteboardDocumentStore());
+        builder.Services.AddSingleton<IWhiteboardFilePicker>(
+            _ => new NativeWhiteboardFilePicker());
         builder.Services.AddWhiteboardApplication();
         builder.Services.AddView<MainWindowViewModel, MainWindow>();
         builder.Services.AddView<ClientHomeViewModel, ClientHomeView>();

@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using WhiteBoard.Client.Application.Contracts;
+using WhiteBoard.Client.Application.Document;
 
 namespace WhiteBoard.Client.ViewModels;
 
@@ -49,13 +50,26 @@ public sealed partial class ClientHomeViewModel : ObservableObject
     [ObservableProperty]
     private string _workspaceMessage = "正在加载白板工作区…";
 
+    [ObservableProperty]
+    private DocumentViewModel? _document;
+
     /// <summary>
     /// 创建产品工作区 ViewModel。
     /// </summary>
     /// <param name="facade">只返回产品 DTO 的应用 facade。</param>
-    internal ClientHomeViewModel(IWhiteboardApplicationFacade facade)
+    /// <param name="documentStore">可选的产品文档存储。</param>
+    /// <param name="filePicker">可选的产品文件选择器。</param>
+    internal ClientHomeViewModel(
+        IWhiteboardApplicationFacade facade,
+        IWhiteboardDocumentStore? documentStore = null,
+        IWhiteboardFilePicker? filePicker = null)
     {
         _facade = facade ?? throw new ArgumentNullException(nameof(facade));
+        if (documentStore is not null && filePicker is not null)
+        {
+            Document = new DocumentViewModel(_facade, documentStore, filePicker);
+            Document.DocumentReplaced += (_, _) => _ = RefreshAsync();
+        }
     }
 
     /// <summary>

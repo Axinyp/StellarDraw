@@ -1,4 +1,6 @@
+using WhiteBoard.Client.Application.Contracts;
 using WhiteBoard.Core.Domain;
+using WhiteBoard.Core.Services;
 
 namespace WhiteBoard.Client.LegacyAdapters;
 
@@ -27,6 +29,47 @@ internal sealed class LegacyBoardRuntime : IAsyncDisposable
             ThrowIfDisposed();
             var session = await EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
             return await session.CaptureUiSnapshotAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    internal async Task<byte[]> CapturePackageAsync(
+        CancellationToken cancellationToken = default)
+    {
+        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            var session = await EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
+            var document = await session.CaptureDocumentAsync(cancellationToken)
+                .ConfigureAwait(false);
+            return WhiteboardDocumentSerializer.Serialize(document);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    internal async Task ReplacePackageAsync(
+        ReadOnlyMemory<byte> package,
+        CancellationToken cancellationToken = default)
+    {
+        if (package.Length is 0 or > ProductDocumentLimits.MaxPackageBytes)
+            throw new InvalidDataException("白板文档大小无效。");
+
+        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            cancellationToken.ThrowIfCancellationRequested();
+            var document = WhiteboardDocumentSerializer.Deserialize(package.ToArray());
+            var session = await EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
+            await session.ReplaceDocumentAsync(document, cancellationToken)
                 .ConfigureAwait(false);
         }
         finally

@@ -22,11 +22,27 @@
                 <TextBlock Margin="0,6,0,0"
                            Foreground="{DynamicResource App.ForegroundBrush}"
                            Text="{Binding WorkspaceMessage}" />
+                <TextBlock Margin="0,4,0,0"
+                           Foreground="{DynamicResource App.ForegroundBrush}"
+                           Text="{Binding Document.DocumentMessage}" />
             </StackPanel>
-            <Button Grid.Column="1"
-                    Padding="12,6"
-                    Command="{Binding RefreshWorkspaceCommand}"
-                    Content="刷新" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button Margin="0,0,8,0"
+                        Padding="12,6"
+                        Command="{Binding Document.OpenCommand}"
+                        Content="打开" />
+                <Button Margin="0,0,8,0"
+                        Padding="12,6"
+                        Command="{Binding Document.SaveCommand}"
+                        Content="保存" />
+                <Button Margin="0,0,8,0"
+                        Padding="12,6"
+                        Command="{Binding Document.SaveAsCommand}"
+                        Content="另存为" />
+                <Button Padding="12,6"
+                        Command="{Binding RefreshWorkspaceCommand}"
+                        Content="刷新" />
+            </StackPanel>
         </Grid>
 
         <Border Grid.Row="1"

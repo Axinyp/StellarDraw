@@ -13,7 +13,26 @@ internal interface IWhiteboardApplicationFacade
     /// <returns>包含工作区 DTO 或稳定错误码的结果。</returns>
     Task<ApplicationResult<WorkspaceSnapshotDto>> CaptureWorkspaceAsync(
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 获取当前 runtime 文档的受限持久化 package。
+    /// </summary>
+    /// <param name="cancellationToken">取消操作的令牌。</param>
+    /// <returns>包含 package bytes 或稳定错误码的结果。</returns>
+    Task<ApplicationResult<byte[]>> CapturePackageAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 验证并原子替换当前 runtime 文档。
+    /// </summary>
+    /// <param name="package">受限的 versioned document package。</param>
+    /// <param name="cancellationToken">取消操作的令牌。</param>
+    /// <returns>包含成功标记或稳定错误码的结果。</returns>
+    Task<ApplicationResult<bool>> ReplacePackageAsync(
+        ReadOnlyMemory<byte> package,
+        CancellationToken cancellationToken = default);
 }
+
 
 /// <summary>
 /// Shell 可安全持有和呈现的工作区状态；不包含 Session、页面模型、选区或 WPF 对象。
@@ -88,9 +107,20 @@ internal enum ProductErrorCode
     /// <summary>调用方取消了操作。</summary>
     OperationCancelled,
 
+    /// <summary>文档 package 无效或超出产品限制。</summary>
+    DocumentInvalid,
+
+    /// <summary>文档文件存储失败。</summary>
+    StorageFailure,
+
     /// <summary>操作在边界内超时。</summary>
     OperationTimedOut,
 
     /// <summary>内部失败，详细诊断仅写入应用日志。</summary>
     InternalFailure,
+}
+
+internal static class ProductDocumentLimits
+{
+    internal const int MaxPackageBytes = 250 * 1024 * 1024;
 }

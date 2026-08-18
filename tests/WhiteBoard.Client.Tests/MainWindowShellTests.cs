@@ -99,6 +99,17 @@ public sealed class MainWindowShellTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(ApplicationResult<WorkspaceSnapshotDto>.Failure(
                 ProductErrorCode.RuntimeUnavailable));
+
+        public Task<ApplicationResult<byte[]>> CapturePackageAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<byte[]>.Failure(
+                ProductErrorCode.RuntimeUnavailable));
+
+        public Task<ApplicationResult<bool>> ReplacePackageAsync(
+            ReadOnlyMemory<byte> package,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<bool>.Failure(
+                ProductErrorCode.RuntimeUnavailable));
     }
 
     private static async Task WaitForInitializationAsync(MainWindowViewModel viewModel)
