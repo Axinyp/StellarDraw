@@ -1,10 +1,23 @@
 # 架构说明
 
+## 双主线与解决方案视图
+
+仓库同时维护 Axinyp 基础设施和 StellarDraw/WhiteBoard 产品：
+
+- `Axinyp.Wpf.Hosting.slnx`：Axinyp 三层、`BasicHost` 和基础设施测试；
+- `WhiteBoard.slnx`：活跃 `WhiteBoard.Client`、Client 测试以及 frozen legacy 源/测试；
+- `StellarDraw.slnx`：两条主线的联合开发视图；
+- `legacy/StellarDraw.Legacy.slnx`：冻结基线的专用验证视图。
+
+`consumer-smoke` 与 `consumers/StellarDraw.Axinyp.Spike` 保持 solution 外，以先 pack 后 restore 的方式验证包边界。
+
 ## 总体分层
 
 - `Axinyp.Wpf.Hosting.Abstractions`：稳定公共契约层。
 - `Axinyp.Wpf.Hosting`：Generic Host、模块、生命周期、启动期插件、设置、本地化默认实现。
-- `Axinyp.Wpf.Hosting.Wpf`：Window、Region、Navigation、Dialog、Theme、WPF 本地化与 UI Contribution 默认实现。
+- `Axinyp.Wpf.Hosting.Wpf`：Window、Region、Navigation、Dialog、Theme、WPF 本地化与应用启停默认实现。
+- `src/WhiteBoard.Client`：Axinyp 的正式产品消费者；当前通过私有兼容边界承载冻结 legacy plugin。
+- `legacy/`：冻结白板领域、渲染、AI、MCP、插件和行为测试基线。
 - `samples/*`：可运行样例，用来展示最小接入方式。
 - `tests/*`：核心与 WPF 验证，用来保护抽象边界和默认行为。
 - `consumer-smoke/*`：本地包消费者验证项目，用来模拟源码仓库外部消费者。
@@ -141,7 +154,7 @@
 4. 外部消费者通过本地目录源恢复这些包并完成最小宿主编译；
 5. 若本地包消费链路成立，再考虑是否需要回接业务项目。
 
-这也是 `consumer-smoke/` 存在的原因：它不是业务项目，也不是样例项目，而是专门验证“离开源码 ProjectReference 之后，包依赖声明是否仍然成立”。
+这也是 `consumer-smoke/` 存在的原因：它不是业务项目，也不是样例项目，而是专门验证“离开源码 ProjectReference 之后，包依赖声明是否仍然成立”。`BasicHost` 和 `consumer-smoke` 的启动示例都应复用 `WpfApplicationLifecycle.RunAsync`，避免各消费者重复实现 OnExit 停止和释放 Host 的异步编排。
 
 ## 当前短板与长期优化方向
 

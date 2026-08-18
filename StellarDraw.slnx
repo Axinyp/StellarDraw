@@ -1,8 +1,43 @@
 <Solution>
-  <Folder Name="/src/">
-    <Project Path="src/WhiteBoard.Client/WhiteBoard.Client.csproj" />
+  <Folder Name="/Infrastructure/">
+    <Project Path="src/Axinyp.Wpf.Hosting.Abstractions/Axinyp.Wpf.Hosting.Abstractions.csproj" />
+    <Project Path="src/Axinyp.Wpf.Hosting/Axinyp.Wpf.Hosting.csproj" />
+    <Project Path="src/Axinyp.Wpf.Hosting.Wpf/Axinyp.Wpf.Hosting.Wpf.csproj" />
   </Folder>
-  <Folder Name="/tests/">
+  <Folder Name="/Samples/Infrastructure/">
+    <Project Path="samples/BasicHost/BasicHost.csproj" />
+  </Folder>
+  <Folder Name="/Tests/Infrastructure/">
+    <Project Path="tests/Axinyp.Wpf.Hosting.Tests/Axinyp.Wpf.Hosting.Tests.csproj" />
+    <Project Path="tests/Axinyp.Wpf.Hosting.Wpf.Tests/Axinyp.Wpf.Hosting.Wpf.Tests.csproj" />
+  </Folder>
+  <Folder Name="/WhiteBoard/Active/">
+    <Project Path="src/WhiteBoard.Client/WhiteBoard.Client.csproj" />
+    <Project Path="src/WhiteBoard.Client.Application.Contracts/WhiteBoard.Client.Application.Contracts.csproj" />
+    <Project Path="src/WhiteBoard.Client.LegacyAdapters/WhiteBoard.Client.LegacyAdapters.csproj" />
+    <Project Path="src/WhiteBoard.Legacy.Compatibility/WhiteBoard.Legacy.Compatibility.csproj" />
+  </Folder>
+  <Folder Name="/WhiteBoard/Legacy Source/">
+    <Project Path="legacy/src/WhiteBoard.AI/WhiteBoard.AI.csproj" />
+    <Project Path="legacy/src/WhiteBoard.Contracts/WhiteBoard.Contracts.csproj" />
+    <Project Path="legacy/src/WhiteBoard.Contracts.Wpf/WhiteBoard.Contracts.Wpf.csproj" />
+    <Project Path="legacy/src/WhiteBoard.Core/WhiteBoard.Core.csproj" />
+    <Project Path="legacy/src/WhiteBoard.Host.Demo/WhiteBoard.Host.Demo.csproj" />
+    <Project Path="legacy/src/WhiteBoard.Mcp.Core/WhiteBoard.Mcp.Core.csproj" />
+    <Project Path="legacy/src/WhiteBoard.McpHost/WhiteBoard.McpHost.csproj" />
+    <Project Path="legacy/src/WhiteBoard.Plugin/WhiteBoard.Plugin.csproj" />
+    <Project Path="legacy/src/WhiteBoard.Protocol/WhiteBoard.Protocol.csproj" />
+    <Project Path="legacy/src/WhiteBoard.UI/WhiteBoard.UI.csproj" />
+  </Folder>
+  <Folder Name="/Tests/WhiteBoard/Active/">
     <Project Path="tests/WhiteBoard.Client.Tests/WhiteBoard.Client.Tests.csproj" />
+    <Project Path="tests/WhiteBoard.Legacy.Compatibility.Tests/WhiteBoard.Legacy.Compatibility.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Tests/WhiteBoard/Legacy/">
+    <Project Path="legacy/tests/WhiteBoard.AI.Tests/WhiteBoard.AI.Tests.csproj" />
+    <Project Path="legacy/tests/WhiteBoard.Core.Tests/WhiteBoard.Core.Tests.csproj" />
+    <Project Path="legacy/tests/WhiteBoard.Host.Demo.Tests/WhiteBoard.Host.Demo.Tests.csproj" />
+    <Project Path="legacy/tests/WhiteBoard.Protocol.Tests/WhiteBoard.Protocol.Tests.csproj" />
+    <Project Path="legacy/tests/WhiteBoard.UI.Tests/WhiteBoard.UI.Tests.csproj" />
   </Folder>
 </Solution>

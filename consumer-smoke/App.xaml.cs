@@ -5,8 +5,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Axinyp.Wpf.Hosting.Extensions;
 using Axinyp.Wpf.Hosting.Abstractions.Wpf;
-using Axinyp.Wpf.Hosting.Abstractions.Wpf.Themes;
+using Axinyp.Wpf.Hosting.Wpf;
 using Axinyp.Wpf.Hosting.Wpf.Extensions;
+using Axinyp.Wpf.Hosting.Abstractions.Wpf.Themes;
 
 namespace ConsumerSmoke;
 
@@ -17,8 +18,6 @@ namespace ConsumerSmoke;
 /// </summary>
 public partial class App : Application
 {
-    private IHost? _host;
-
     /// <summary>
     /// 启动临时消费验证应用。
     /// 这里的代码刻意保持最小化，只验证包接入路径，不做实际运行展示。
@@ -27,58 +26,45 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        try
+        await WpfApplicationLifecycle.RunAsync(this, new WpfApplicationLifecycleOptions
         {
-            var builder = Host.CreateApplicationBuilder(e.Args);
-            builder.AddModularHosting();
-            builder.Services.AddJsonSettings(options => options.ApplicationName = "ConsumerSmoke");
-            builder.Services.AddResxLocalization(options =>
+            HostFactory = () => BuildHost(e.Args),
+            ShellFactory = async host =>
             {
-                options.DefaultCulture = CultureInfo.GetCultureInfo("zh-CN");
-                options.SupportedCultures.Add(CultureInfo.GetCultureInfo("zh-CN"));
-                options.SupportedCultures.Add(CultureInfo.GetCultureInfo("en-US"));
-                options.ResourceManagers.Add(new ResourceManager("ConsumerSmoke.Resources.Strings", typeof(App).Assembly));
-            });
-            builder.Services.AddWpfPresentation();
-            builder.Services.AddWpfLocalizationBindings();
-            builder.Services.AddWpfThemes(options =>
-            {
-                options.Themes.Add(new ThemeDescriptor("light", "Light",
-                    new Uri("pack://application:,,,/ConsumerSmoke;component/Themes/Light.xaml"), true));
-                options.Themes.Add(new ThemeDescriptor("dark", "Dark",
-                    new Uri("pack://application:,,,/ConsumerSmoke;component/Themes/Dark.xaml")));
-            });
-
-            builder.Services.AddSingleton<MainWindowViewModel>();
-            builder.Services.AddView<MainWindowViewModel, MainWindow>();
-
-            _host = builder.BuildModularHost();
-            await _host.StartModularHostAsync();
-
-            var windowManager = _host.Services.GetRequiredService<IWindowManager>();
-            MainWindow = await windowManager.ShowAsync<MainWindowViewModel>();
-        }
-        catch
-        {
-            _host?.Dispose();
-            _host = null;
-            Shutdown(-1);
-            throw;
-        }
+                var windowManager = host.Services.GetRequiredService<IWindowManager>();
+                return await windowManager.ShowAsync<MainWindowViewModel>();
+            },
+            FailureCaption = "ConsumerSmoke",
+            StartupFailureMessage = "包消费验证宿主无法启动，请查看应用日志后重试。",
+            ShutdownFailureMessage = "包消费验证宿主关闭未能完成，请查看应用日志；再次关闭窗口将强制退出。",
+        });
     }
 
-    /// <summary>
-    /// 退出时停止宿主，验证消费者路径下的生命周期扩展可正常调用。
-    /// </summary>
-    protected override async void OnExit(ExitEventArgs e)
+    private static IHost BuildHost(string[] args)
     {
-        if (_host is not null)
+        var builder = Host.CreateApplicationBuilder(args);
+        builder.AddModularHosting();
+        builder.Services.AddJsonSettings(options => options.ApplicationName = "ConsumerSmoke");
+        builder.Services.AddResxLocalization(options =>
         {
-            await _host.StopModularHostAsync();
-            _host.Dispose();
-            _host = null;
-        }
+            options.DefaultCulture = CultureInfo.GetCultureInfo("zh-CN");
+            options.SupportedCultures.Add(CultureInfo.GetCultureInfo("zh-CN"));
+            options.SupportedCultures.Add(CultureInfo.GetCultureInfo("en-US"));
+            options.ResourceManagers.Add(new ResourceManager("ConsumerSmoke.Resources.Strings", typeof(App).Assembly));
+        });
+        builder.Services.AddWpfPresentation();
+        builder.Services.AddWpfLocalizationBindings();
+        builder.Services.AddWpfThemes(options =>
+        {
+            options.Themes.Add(new ThemeDescriptor("light", "Light",
+                new Uri("pack://application:,,,/ConsumerSmoke;component/Themes/Light.xaml"), true));
+            options.Themes.Add(new ThemeDescriptor("dark", "Dark",
+                new Uri("pack://application:,,,/ConsumerSmoke;component/Themes/Dark.xaml")));
+        });
 
-        base.OnExit(e);
+        builder.Services.AddSingleton<MainWindowViewModel>();
+        builder.Services.AddView<MainWindowViewModel, MainWindow>();
+
+        return builder.BuildModularHost();
     }
 }

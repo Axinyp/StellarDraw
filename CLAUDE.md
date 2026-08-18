@@ -3,6 +3,61 @@
 > 本仓库从 ConferenceAIO 主仓（Gitee）的 `SignalR Demo/WhiteBoard/` 子目录迁出，
 > 独立维护于 GitHub：https://github.com/Axinyp/StellarDraw
 
+## AI 上下文索引
+
+- **最近扫描**：2026-08-14 15:45:50
+- **范围**：活跃框架与 Client Shell、冻结 legacy 基线、样例、消费者验证及测试；共 27 个模块级说明。
+- **阅读顺序**：先读本文件和 `docs/development-boundaries.md`，再进入目标模块的 `CLAUDE.md`；模块文档中的边界约束优先于通用说明。
+- **机器索引**：`.claude/index.json`（模块路径、入口、测试与已知缺口）。
+
+### 架构导航
+
+```mermaid
+graph TD
+    R[StellarDraw] --> S[src：活跃演进]
+    R --> L[legacy：冻结基线]
+    R --> T[tests：活跃测试]
+    R --> C[consumers：包边界验证]
+    R --> P[samples：样例]
+    R --> M[consumer-smoke：最小消费验证]
+
+    S --> SA[Hosting.Abstractions]
+    S --> SH[Hosting]
+    S --> SW[Hosting.Wpf]
+    S --> SC[WhiteBoard.Client]
+    L --> LS[legacy/src：领域、渲染、AI、MCP、插件]
+    L --> LT[legacy/tests：基线回归]
+    T --> TH[Hosting Tests]
+    T --> TW[Hosting.Wpf Tests]
+    T --> TC[Client Tests]
+    T --> TS[Spike Tests / TestSupport]
+
+    click SA "src/Axinyp.Wpf.Hosting.Abstractions/CLAUDE.md"
+    click SH "src/Axinyp.Wpf.Hosting/CLAUDE.md"
+    click SW "src/Axinyp.Wpf.Hosting.Wpf/CLAUDE.md"
+    click SC "src/WhiteBoard.Client/CLAUDE.md"
+    click LS "legacy/src/WhiteBoard.Core/CLAUDE.md"
+    click LT "legacy/tests/WhiteBoard.Core.Tests/CLAUDE.md"
+    click TH "tests/Axinyp.Wpf.Hosting.Tests/CLAUDE.md"
+    click TW "tests/Axinyp.Wpf.Hosting.Wpf.Tests/CLAUDE.md"
+    click TC "tests/WhiteBoard.Client.Tests/CLAUDE.md"
+    click TS "tests/StellarDraw.Axinyp.Spike.Tests/CLAUDE.md"
+```
+
+### 模块导航
+
+| 范围 | 模块 | 模块说明 |
+|---|---|---|
+| 活跃框架 | Hosting 稳定契约 | [`src/Axinyp.Wpf.Hosting.Abstractions`](src/Axinyp.Wpf.Hosting.Abstractions/CLAUDE.md) |
+| 活跃框架 | Generic Host、模块、插件、设置、本地化 | [`src/Axinyp.Wpf.Hosting`](src/Axinyp.Wpf.Hosting/CLAUDE.md) |
+| 活跃框架 | WPF presentation | [`src/Axinyp.Wpf.Hosting.Wpf`](src/Axinyp.Wpf.Hosting.Wpf/CLAUDE.md) |
+| 活跃应用 | Client Shell | [`src/WhiteBoard.Client`](src/WhiteBoard.Client/CLAUDE.md) |
+| 样例 / 消费者 | BasicHost、最小消费、Axinyp Spike | [`samples/BasicHost`](samples/BasicHost/CLAUDE.md)、[`consumer-smoke`](consumer-smoke/CLAUDE.md)、[`Spike`](consumers/StellarDraw.Axinyp.Spike/CLAUDE.md) |
+| 活跃测试 | Hosting、WPF、Client、Spike、TestSupport | [`tests/`](tests/Axinyp.Wpf.Hosting.Tests/CLAUDE.md) |
+| 冻结基线 | AI、Contracts、Contracts.Wpf、Core、Host.Demo | [`legacy/src/`](legacy/src/WhiteBoard.Core/CLAUDE.md) |
+| 冻结基线 | Mcp.Core、McpHost、Plugin、Protocol、UI | [`legacy/src/`](legacy/src/WhiteBoard.Mcp.Core/CLAUDE.md) |
+| 冻结测试 | AI、Core、Host.Demo、Protocol、UI | [`legacy/tests/`](legacy/tests/WhiteBoard.Core.Tests/CLAUDE.md) |
+
 ---
 
 ## 项目定位
@@ -74,13 +129,16 @@ StellarDraw/
 ## 构建 & 运行
 
 ```bash
-# 框架（Axinyp 三层 + 样例 + 框架测试）
+# 基础设施（Axinyp 三层 + BasicHost + 框架测试）
+dotnet build Axinyp.Wpf.Hosting.slnx
+dotnet test Axinyp.Wpf.Hosting.slnx
+
+# 白板主线（Client + Client.Tests + frozen legacy 全景）
 dotnet build WhiteBoard.slnx
 dotnet test WhiteBoard.slnx
 
-# 应用（Client Shell + 其测试；会联动构建 legacy 依赖链）
+# 联合开发视图（不替代 CI 的分阶段验证）
 dotnet build StellarDraw.slnx
-dotnet test StellarDraw.slnx
 
 # 冻结基线验证
 dotnet test legacy/StellarDraw.Legacy.slnx
@@ -90,17 +148,20 @@ dotnet run --project src/WhiteBoard.Client
 
 # 运行旧演示宿主（冻结参考）
 dotnet run --project legacy/src/WhiteBoard.Host.Demo
+
+# 包边界验证（先 pack，再由 consumer-smoke clean restore/build）
+dotnet restore consumer-smoke/consumer-smoke.csproj --configfile consumer-smoke/NuGet.Config
 ```
+
+`consumer-smoke` 和 `consumers/StellarDraw.Axinyp.Spike` 不加入默认 solution；它们专门验证离开源码 `ProjectReference` 后的包消费边界。
 
 ---
 
 ## CCG 任务 & 计划
 
 - 进行中任务：`.ccg/tasks/`
-- 设计计划文档：`.claude/plan/`
-  - `ai-whiteboard-design.md` — AI 层完整设计（Phases A-G + MCP 集成）
-  - `mcp-integration.md` — MCP Server/Client 实施细节
-  - `whiteboard-plugin-architecture.md` — 插件架构基础设计
+- 当前路线图：[`docs/refactor-roadmap.md`](docs/refactor-roadmap.md)
+- 设计与历史记录：`.claude/plan/`（仅作为历史参考，不作为当前 solution 边界的权威来源）
 
 ---
 

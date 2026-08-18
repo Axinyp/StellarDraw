@@ -14,21 +14,26 @@
 
 ## 解决方案结构
 
+仓库维护两条主线，并提供三个活动 solution 视图和一个冻结基线 solution：
+
 ```text
-src/
-├── Axinyp.Wpf.Hosting.Abstractions/   稳定公共契约层
-├── Axinyp.Wpf.Hosting/                Generic Host / 模块 / 生命周期 / 插件 / 设置 / 本地化实现
-└── Axinyp.Wpf.Hosting.Wpf/            Window / Region / Navigation / Dialog / Theme / WPF 本地化实现
+Axinyp.Wpf.Hosting.slnx  基础设施主线
+├── Axinyp.Wpf.Hosting.Abstractions
+├── Axinyp.Wpf.Hosting
+├── Axinyp.Wpf.Hosting.Wpf
+├── samples/BasicHost
+└── tests/Axinyp.Wpf.Hosting(.Wpf).Tests
 
-samples/
-└── BasicHost/                         最小可运行样例
+WhiteBoard.slnx          白板产品主线
+├── src/WhiteBoard.Client + tests/WhiteBoard.Client.Tests
+└── legacy/               冻结白板源项目与行为测试
 
-tests/
-├── Axinyp.Wpf.Hosting.Tests/          核心宿主测试
-└── Axinyp.Wpf.Hosting.Wpf.Tests/      WPF 基础设施测试
-
-consumer-smoke/                        本地 NuGet 包消费验证项目（临时验证用）
+StellarDraw.slnx         基础设施 + 白板的联合开发视图
+legacy/StellarDraw.Legacy.slnx
+                         冻结基线专用验证视图
 ```
+
+`consumer-smoke/` 和 `consumers/StellarDraw.Axinyp.Spike/` 不加入默认 solution：它们必须在先打包后恢复的条件下验证 PackageReference 边界。
 
 ## 分层说明
 
@@ -89,26 +94,19 @@ consumer-smoke/                        本地 NuGet 包消费验证项目（临�
 
 ```csharp
 var builder = Host.CreateApplicationBuilder(args);
-
 builder.AddModularHosting();
 builder.Services.AddJsonSettings();
-builder.Services.AddResxLocalization(options =>
-{
-    options.SupportedCultures.Add(CultureInfo.GetCultureInfo("zh-CN"));
-    options.ResourceManagers.Add(new ResourceManager("YourApp.Resources.Strings", typeof(App).Assembly));
-});
 builder.Services.AddWpfPresentation();
-builder.Services.AddWpfLocalizationBindings();
-builder.Services.AddWpfThemes(options =>
-{
-    options.Themes.Add(new ThemeDescriptor("light", "Light", new Uri("pack://application:,,,/..."), true));
-});
-
 builder.Services.AddSingleton<MainWindowViewModel>();
 builder.Services.AddView<MainWindowViewModel, MainWindow>();
 
-using var host = builder.BuildModularHost();
-await host.StartModularHostAsync();
+await WpfApplicationLifecycle.RunAsync(this, new WpfApplicationLifecycleOptions
+{
+    HostFactory = () => builder.BuildModularHost(),
+    ShellFactory = host => host.Services
+        .GetRequiredService<IWindowManager>()
+        .ShowAsync<MainWindowViewModel>(),
+});
 ```
 
 ## 本地包使用说明
@@ -175,17 +173,12 @@ consumer-smoke/
 
 ## 当前阶段
 
-当前阶段已经完成：
+当前仓库处于“双主线、渐进回接”阶段：
 
-1. 从原始业务项目中的 Hosting 原型中性化；
-2. 建立独立解决方案、样例、测试、文档与 CI 骨架；
-3. 将公共契约真正下沉到 `Axinyp.Wpf.Hosting.Abstractions`，消除实现层重复定义；
-4. 验证独立构建、测试、打包通过；
-5. 验证本地 NuGet 包消费者可恢复、可编译；
-6. 把当前短板、长期优化点与迭代验证策略写入文档。
+1. Axinyp 三层基础设施已独立维护，并由 `Axinyp.Wpf.Hosting.slnx` 验证；
+2. StellarDraw/WhiteBoard 通过 `WhiteBoard.slnx` 和 `StellarDraw.slnx` 作为真实产品消费者演进；
+3. legacy 白板仍是冻结的行为参考，由 `legacy/StellarDraw.Legacy.slnx` 持续验证；
+4. `WhiteBoard.Client` 已接入 Axinyp Shell，但白板视图仍由独立 legacy plugin bridge 承载；
+5. AI、MCP、协作、远端保存和完整企业 Shell 尚未宣称完成，后续必须通过产品 Application contracts 和兼容性测试逐项回接。
 
-接下来更适合推进的方向是：
-
-- 开始最小真实业务回接；
-- 每轮回接后补回归测试和文档；
-- 根据业务证据继续修正抽象与默认实现。
+详细阶段、边界和退出标准见 [`docs/refactor-roadmap.md`](docs/refactor-roadmap.md)。

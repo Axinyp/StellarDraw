@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using WhiteBoard.Client.Application.Contracts;
 
 namespace WhiteBoard.Client.Tests;
 
@@ -18,6 +19,7 @@ public sealed class MainWindowShellTests
             window.Closed += (_, _) => closed.TrySetResult();
 
             window.Show();
+            Assert.True(await window.WaitForInitialNavigationAsync().WaitAsync(TimeSpan.FromSeconds(5)));
             await WaitForInitializationAsync(viewModel);
 
             var regionHost = Assert.IsType<ContentControl>(window.FindName("MainRegionHost"));
@@ -49,6 +51,7 @@ public sealed class MainWindowShellTests
             window.Closed += (_, _) => closed.TrySetResult();
 
             window.Show();
+            Assert.False(await window.WaitForInitialNavigationAsync().WaitAsync(TimeSpan.FromSeconds(5)));
             await WaitForInitializationAsync(viewModel);
 
             Assert.True(viewModel.HasShellError);
@@ -81,10 +84,21 @@ public sealed class MainWindowShellTests
         var services = new ServiceCollection();
         services.AddWpfPresentation();
         services.AddSingleton<MainWindowViewModel>();
-        services.AddTransient<ClientHomeViewModel>();
+        services.AddSingleton<IWhiteboardApplicationFacade>(new ShellFacade());
+        services.AddTransient<ClientHomeViewModel>(serviceProvider =>
+            new ClientHomeViewModel(
+                serviceProvider.GetRequiredService<IWhiteboardApplicationFacade>()));
         if (includeHomeView)
             services.AddView<ClientHomeViewModel, ClientHomeView>();
         return services;
+    }
+
+    private sealed class ShellFacade : IWhiteboardApplicationFacade
+    {
+        public Task<ApplicationResult<WorkspaceSnapshotDto>> CaptureWorkspaceAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<WorkspaceSnapshotDto>.Failure(
+                ProductErrorCode.RuntimeUnavailable));
     }
 
     private static async Task WaitForInitializationAsync(MainWindowViewModel viewModel)

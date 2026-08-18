@@ -27,6 +27,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\WhiteBoard.Legacy.Compatibility\WhiteBoard.Legacy.Compatibility.csproj" />
     <ProjectReference Include="..\..\legacy\src\WhiteBoard.Contracts\WhiteBoard.Contracts.csproj" />
     <ProjectReference Include="..\..\legacy\src\WhiteBoard.Contracts.Wpf\WhiteBoard.Contracts.Wpf.csproj" />
   </ItemGroup>

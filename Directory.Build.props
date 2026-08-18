@@ -22,7 +22,7 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(IsPackable)' != 'false'">
-    <None Include="$(MSBuildThisFileDirectory)README.md"
+    <None Include="$(MSBuildThisFileDirectory)docs/packages/README.md"
           Pack="true"
           PackagePath="\"
           Link="README.md" />

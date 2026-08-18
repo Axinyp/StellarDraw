@@ -141,7 +141,7 @@ public sealed class LegacyPluginMessageBusTests
     }
 }
 
-public sealed class LegacyWhiteboardPluginBridgeTests
+public sealed class LegacyWhiteboardPluginHostTests
 {
     [Theory]
     [InlineData("relative-plugin.dll")]
@@ -150,11 +150,11 @@ public sealed class LegacyWhiteboardPluginBridgeTests
     {
         await Sta.RunAsync(async () =>
         {
-            var bridge = new LegacyWhiteboardPluginBridge();
+            var legacyPluginHost = new WhiteBoard.Legacy.Compatibility.Internal.LegacyWhiteboardPluginHost();
             var pluginHost = new ContentControl();
 
-            await Assert.ThrowsAsync<ArgumentException>(() => bridge.LoadAsync(assemblyPath, pluginHost));
-            Assert.False(bridge.IsLoaded);
+            await Assert.ThrowsAsync<ArgumentException>(() => legacyPluginHost.LoadAsync(assemblyPath, pluginHost, new LegacyPluginMessageBus(), LegacyHostCapabilities.Offline));
+            Assert.False(legacyPluginHost.IsLoaded);
             Assert.Null(pluginHost.Content);
         });
     }
@@ -164,12 +164,12 @@ public sealed class LegacyWhiteboardPluginBridgeTests
     {
         await Sta.RunAsync(async () =>
         {
-            var bridge = new LegacyWhiteboardPluginBridge();
+            var legacyPluginHost = new WhiteBoard.Legacy.Compatibility.Internal.LegacyWhiteboardPluginHost();
             var pluginHost = new ContentControl();
             var missingPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.dll");
 
-            await Assert.ThrowsAsync<FileNotFoundException>(() => bridge.LoadAsync(missingPath, pluginHost));
-            Assert.False(bridge.IsLoaded);
+            await Assert.ThrowsAsync<FileNotFoundException>(() => legacyPluginHost.LoadAsync(missingPath, pluginHost, new LegacyPluginMessageBus(), LegacyHostCapabilities.Offline));
+            Assert.False(legacyPluginHost.IsLoaded);
             Assert.Null(pluginHost.Content);
         });
     }
@@ -183,27 +183,27 @@ public sealed class LegacyWhiteboardPluginBridgeTests
 
         await Sta.RunAsync(async () =>
         {
-            var bridge = new LegacyWhiteboardPluginBridge();
+            var legacyPluginHost = new WhiteBoard.Legacy.Compatibility.Internal.LegacyWhiteboardPluginHost();
             var pluginHost = new ContentControl();
 
             try
             {
-                await bridge.LoadAsync(GetTrustedPluginAssemblyPath(), pluginHost);
+                await legacyPluginHost.LoadAsync(GetTrustedPluginAssemblyPath(), pluginHost, new LegacyPluginMessageBus(), LegacyHostCapabilities.Offline);
 
-                Assert.True(bridge.IsLoaded);
+                Assert.True(legacyPluginHost.IsLoaded);
                 Assert.NotNull(pluginHost.Content);
 
-                await bridge.UnloadAsync(pluginHost);
+                await legacyPluginHost.UnloadAsync();
 
-                Assert.False(bridge.IsLoaded);
+                Assert.False(legacyPluginHost.IsLoaded);
                 Assert.Null(pluginHost.Content);
             }
             finally
             {
-                if (bridge.IsLoaded)
-                    await bridge.UnloadAsync(pluginHost);
+                if (legacyPluginHost.IsLoaded)
+                    await legacyPluginHost.UnloadAsync();
 
-                await bridge.DisposeAsync();
+                await legacyPluginHost.DisposeAsync();
             }
         });
     }
@@ -238,7 +238,7 @@ public sealed class MainWindowActivationTests
             services.AddWpfPresentation();
             services.AddSingleton<MainWindowViewModel>();
             services.AddSingleton(new LegacyPluginOptions((string?)null));
-            services.AddSingleton<LegacyWhiteboardPluginBridge>();
+            services.AddSingleton<WhiteBoard.Legacy.Compatibility.Internal.LegacyWhiteboardPluginHost>();
             services.AddView<MainWindowViewModel, MainWindow>();
             services.AddView<StatusRegionViewModel, StatusRegionView>();
             await using var provider = services.BuildServiceProvider();

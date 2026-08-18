@@ -21,7 +21,7 @@ internal static class Sta
         {
             var thread = new Thread(() =>
             {
-                var application = new Application
+                var application = new System.Windows.Application
                 {
                     ShutdownMode = ShutdownMode.OnExplicitShutdown
                 };

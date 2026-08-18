@@ -8,6 +8,7 @@ using Axinyp.Wpf.Hosting.Wpf;
 using Axinyp.Wpf.Hosting.Wpf.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using WhiteBoard.Legacy.Compatibility.Internal;
 
 namespace StellarDraw.Axinyp.Spike;
 
@@ -71,8 +72,8 @@ public partial class App : Application
 
         builder.Services.AddSingleton<MainWindowViewModel>();
         builder.Services.AddTransient<StatusRegionViewModel>();
-        builder.Services.AddSingleton(LegacyPluginOptions.FromArguments(args));
-        builder.Services.AddSingleton<LegacyWhiteboardPluginBridge>();
+        builder.Services.AddSingleton<LegacyPluginOptions>(LegacyPluginOptions.FromArguments(args));
+        builder.Services.AddSingleton<LegacyWhiteboardPluginHost>();
         builder.Services.AddView<MainWindowViewModel, MainWindow>();
         builder.Services.AddView<StatusRegionViewModel, StatusRegionView>();
 

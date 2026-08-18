@@ -1,0 +1,96 @@
+namespace WhiteBoard.Client.Application.Contracts;
+
+/// <summary>
+/// 面向 Client Shell 和未来受认证 transport 的稳定产品用例边界。
+/// 实现只能返回产品 DTO 和稳定错误码，不能返回 legacy runtime、plugin 或 WPF 对象。
+/// </summary>
+internal interface IWhiteboardApplicationFacade
+{
+    /// <summary>
+    /// 获取当前工作区的不可变产品快照。
+    /// </summary>
+    /// <param name="cancellationToken">取消操作的令牌。</param>
+    /// <returns>包含工作区 DTO 或稳定错误码的结果。</returns>
+    Task<ApplicationResult<WorkspaceSnapshotDto>> CaptureWorkspaceAsync(
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Shell 可安全持有和呈现的工作区状态；不包含 Session、页面模型、选区或 WPF 对象。
+/// </summary>
+internal sealed record WorkspaceSnapshotDto(
+    long Revision,
+    CanvasSizeDto CanvasSize,
+    IReadOnlyList<WorkspacePageDto> Pages,
+    string CurrentPageId,
+    int CurrentPageIndex,
+    HistoryAvailabilityDto History);
+
+/// <summary>
+/// 产品层的逻辑画布尺寸。
+/// </summary>
+internal sealed record CanvasSizeDto(float Width, float Height);
+
+/// <summary>
+/// Shell 所需的页面元数据。
+/// </summary>
+internal sealed record WorkspacePageDto(
+    string Id,
+    string Title,
+    string Background,
+    int Index,
+    long Revision);
+
+/// <summary>
+/// Shell 可呈现的撤销和重做可用性。
+/// </summary>
+internal sealed record HistoryAvailabilityDto(bool CanUndo, bool CanRedo);
+
+/// <summary>
+/// 产品用例向 UI 或 transport 返回的稳定结果。
+/// </summary>
+/// <typeparam name="T">成功时的 DTO 类型。</typeparam>
+internal sealed record ApplicationResult<T>(T? Value, ProductErrorCode? ErrorCode)
+{
+    /// <summary>
+    /// 指示调用是否成功。
+    /// </summary>
+    internal bool Succeeded => ErrorCode is null;
+
+    /// <summary>
+    /// 创建成功结果。
+    /// </summary>
+    /// <param name="value">返回的不可变 DTO。</param>
+    /// <returns>成功结果。</returns>
+    internal static ApplicationResult<T> Success(T value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return new ApplicationResult<T>(value, null);
+    }
+
+    /// <summary>
+    /// 创建不含原始异常的失败结果。
+    /// </summary>
+    /// <param name="errorCode">稳定错误码。</param>
+    /// <returns>失败结果。</returns>
+    internal static ApplicationResult<T> Failure(ProductErrorCode errorCode) =>
+        new(default, errorCode);
+}
+
+/// <summary>
+/// 跨 Shell 和未来 transport 保持稳定的产品错误分类。
+/// </summary>
+internal enum ProductErrorCode
+{
+    /// <summary>产品 runtime 尚不可用。</summary>
+    RuntimeUnavailable,
+
+    /// <summary>调用方取消了操作。</summary>
+    OperationCancelled,
+
+    /// <summary>操作在边界内超时。</summary>
+    OperationTimedOut,
+
+    /// <summary>内部失败，详细诊断仅写入应用日志。</summary>
+    InternalFailure,
+}

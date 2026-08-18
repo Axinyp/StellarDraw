@@ -39,11 +39,13 @@ builder.Services.AddWpfPresentation();
 builder.Services.AddSingleton<MainWindowViewModel>();
 builder.Services.AddView<MainWindowViewModel, MainWindow>();
 
-using var host = builder.BuildModularHost();
-await host.StartModularHostAsync();
-
-var windows = host.Services.GetRequiredService<IWindowManager>();
-Application.Current.MainWindow = await windows.ShowAsync<MainWindowViewModel>();
+await WpfApplicationLifecycle.RunAsync(this, new WpfApplicationLifecycleOptions
+{
+    HostFactory = () => builder.BuildModularHost(),
+    ShellFactory = host => host.Services
+        .GetRequiredService<IWindowManager>()
+        .ShowAsync<MainWindowViewModel>(),
+});
 ```
 
 显示模态窗口时，调用方必须提供同一 Dispatcher 上已显示的 Owner：
@@ -96,7 +98,7 @@ XAML 中用 `DynamicResource` 取得可切换颜色，使用 `LocExtension` 取�
 </Grid>
 ```
 
-Application 启动完成后若后续初始化失败，consumer 应先调用 `StopModularHostAsync()`，再释放 host 与 WPF 资源，确保模块生命周期按反向顺序结束。
+`WpfApplicationLifecycle.RunAsync` 统一处理启动失败、协调关闭和 `Application.Exit` 兜底释放；消费者无需在 `OnExit` 中手工调用 `StopModularHostAsync()` 再释放 host。若业务还需要在停止 Host 前收尾（例如卸载产品私有插件），应通过 `BeforeHostStopAsync` 显式注册，而不是复制宿主停止逻辑。
 
 ## 本地包消费说明
 

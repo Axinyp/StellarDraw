@@ -16,6 +16,8 @@ src/                     只包含活跃演进代码
   Axinyp.Wpf.Hosting/
   Axinyp.Wpf.Hosting.Wpf/
   WhiteBoard.Client/     正式 Client Shell（活跃：逐步回接白板业务）
+  WhiteBoard.Legacy.Compatibility/
+                         应用侧本地 legacy WPF plugin 生命周期适配
 legacy/                  冻结的白板基线（物理隔离，整树退出中央包管理）
   src/WhiteBoard.*/      冻结业务项目（AI/Contracts/Core/UI/Plugin/Mcp/Demo 等）
   tests/WhiteBoard.*/    冻结基线的行为验证测试
@@ -30,9 +32,12 @@ samples/                 框架样例
 解决方案分工：
 
 ```text
-Axinyp.Wpf.Hosting.slnx / WhiteBoard.slnx  框架（Axinyp 三层 + 样例 + 框架测试）
-StellarDraw.slnx                            应用（WhiteBoard.Client + Client.Tests）
-legacy/StellarDraw.Legacy.slnx              冻结基线及其全部测试
+Axinyp.Wpf.Hosting.slnx                   Axinyp 基础设施、BasicHost 与框架测试
+WhiteBoard.slnx                           白板 Client、Client 测试及 frozen legacy 全景
+StellarDraw.slnx                           基础设施 + 白板的联合开发视图
+legacy/StellarDraw.Legacy.slnx             冻结基线及其全部测试
+consumer-smoke / consumers/StellarDraw.Axinyp.Spike
+                                          solution 外的包边界验证
 ```
 
 ## 可继续演进的路径
@@ -55,6 +60,8 @@ src/Axinyp.Wpf.Hosting.Abstractions/
 src/Axinyp.Wpf.Hosting/
 src/Axinyp.Wpf.Hosting.Wpf/
 src/WhiteBoard.Client/
+src/WhiteBoard.Legacy.Compatibility/
+tests/WhiteBoard.Legacy.Compatibility.Tests/
 tests/Axinyp.Wpf.Hosting.Tests/
 tests/Axinyp.Wpf.Hosting.Wpf.Tests/
 tests/StellarDraw.Axinyp.Spike.Tests/
@@ -104,7 +111,7 @@ CI 必须持续运行 `legacy/StellarDraw.Legacy.slnx` 的全部测试，保证�
 - 新的白板接入必须位于 `consumers/` 或未来独立产品仓库，不能回写冻结的 `src/WhiteBoard.*`。
 - Axinyp 只依赖自己的 `Abstractions`、`Hosting`、`Hosting.Wpf` 分层；不得引用任何 `WhiteBoard.*` 项目。
 - 旧 `IWhiteboardWpfPlugin` 与 Axinyp 的 `IModule` 是不同模型：前者是运行时 WPF view-plugin，后者是 Build 前 DI 装配单元。不得通过改名、继承或双重注册将两者混为一谈。
-- 如需展示冻结白板 UI，只能在 consumer 私有 bridge 中使用其公开插件契约。bridge 不得访问插件私有字段、不得导出 `WhiteboardSession`、不得成为 Axinyp 公共 API。
+- 如需展示冻结白板 UI，只能通过应用侧本地的 `WhiteBoard.Legacy.Compatibility` 使用公开插件契约。该组件只引用 `WhiteBoard.Contracts` 和 `WhiteBoard.Contracts.Wpf`，不访问插件私有字段、不导出 `WhiteboardSession`、plugin instance、View、Type 或 Assembly，且不进入 Axinyp 公共 API、NuGet 包或 `consumer-smoke`。
 - Axinyp 的启动期插件只承诺 manifest 发现、Build 前模块装配与随 Host 停止释放；不承诺运行时热插拔，也不是不可信代码的安全沙箱。
 
 ## 提交与验证规则
@@ -114,7 +121,7 @@ CI 必须持续运行 `legacy/StellarDraw.Legacy.slnx` 的全部测试，保证�
 1. `Axinyp.Wpf.Hosting.slnx` 的独立 restore、build、test；
 2. Release pack 后由 `consumer-smoke` 在本地包源 clean restore/build；
 3. 对公开 API、插件加载或 WPF 生命周期改动补充框架级测试与文档；
-4. `StellarDraw.Axinyp.Spike.Tests` 的默认回归只验证 consumer-private bridge、参数边界和 Shell 激活；标记为 `LegacyCompatibility` 的测试必须由 CI 单独构建受信 legacy artifact 后运行，并通过 `STELLARDRAW_TRUSTED_LEGACY_PLUGIN` 注入绝对 DLL 路径。未提供该变量时，该 smoke 不加载任何 artifact；它不能让 Axinyp solution 或公共包依赖冻结插件；
+4. `StellarDraw.Axinyp.Spike.Tests` 的默认回归验证参数边界、Shell 激活和共享 compatibility host；标记为 `LegacyCompatibility` 的测试必须由 CI 单独构建受信 legacy artifact 后运行，并通过 `STELLARDRAW_TRUSTED_LEGACY_PLUGIN` 注入绝对 DLL 路径。未提供该变量时，该 smoke 不加载任何 artifact；它不能让 Axinyp solution 或公共包依赖冻结插件；
 5. 新 consumer 仅使用 `PackageReference`，不能通过源码 `ProjectReference` 掩盖包边界问题；
 6. 对大于 30 行的改动执行变更、质量与安全检查。
 

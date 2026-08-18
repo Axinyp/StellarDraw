@@ -32,6 +32,15 @@ jobs:
       - name: Pack Hosting.Wpf
         run: dotnet pack src/Axinyp.Wpf.Hosting.Wpf/Axinyp.Wpf.Hosting.Wpf.csproj --no-build --configuration Release --output artifacts/packages
 
+      - name: Restore Compatibility lifecycle tests
+        run: dotnet restore tests/WhiteBoard.Legacy.Compatibility.Tests/WhiteBoard.Legacy.Compatibility.Tests.csproj
+
+      - name: Build Compatibility lifecycle tests
+        run: dotnet build tests/WhiteBoard.Legacy.Compatibility.Tests/WhiteBoard.Legacy.Compatibility.Tests.csproj --no-restore --configuration Release
+
+      - name: Test Compatibility lifecycle
+        run: dotnet test tests/WhiteBoard.Legacy.Compatibility.Tests/WhiteBoard.Legacy.Compatibility.Tests.csproj --no-build --no-restore --configuration Release
+
       - name: Restore package-only Spike
         run: dotnet restore tests/StellarDraw.Axinyp.Spike.Tests/StellarDraw.Axinyp.Spike.Tests.csproj --configfile consumers/StellarDraw.Axinyp.Spike/NuGet.Config
 
@@ -78,6 +87,9 @@ jobs:
 
       - name: Test legacy baseline
         run: dotnet test legacy/StellarDraw.Legacy.slnx --no-build --configuration Release
+
+      - name: Build combined solution smoke
+        run: dotnet build StellarDraw.slnx --no-restore --configuration Release
 
       - name: Restore package-only consumer
         run: dotnet restore consumer-smoke/consumer-smoke.csproj --configfile consumer-smoke/NuGet.Config

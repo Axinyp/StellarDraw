@@ -4,10 +4,11 @@ using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Axinyp.Wpf.Hosting.Extensions;
-using Axinyp.Wpf.Hosting.Samples.BasicHost.ViewModels;
 using Axinyp.Wpf.Hosting.Abstractions.Wpf;
+using Axinyp.Wpf.Hosting.Wpf;
 using Axinyp.Wpf.Hosting.Wpf.Extensions;
 using Axinyp.Wpf.Hosting.Abstractions.Wpf.Themes;
+using Axinyp.Wpf.Hosting.Samples.BasicHost.ViewModels;
 
 namespace Axinyp.Wpf.Hosting.Samples.BasicHost;
 
@@ -17,70 +18,55 @@ namespace Axinyp.Wpf.Hosting.Samples.BasicHost;
 /// </summary>
 public partial class App : Application
 {
-    private IHost? _host;
-
     /// <summary>
     /// 启动样例应用并构建模块化 WPF 宿主。
+    /// 启停失败处理与窗口关闭协调由框架生命周期统一负责。
     /// </summary>
     /// <param name="e">启动参数。</param>
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
-        try
+        await WpfApplicationLifecycle.RunAsync(this, new WpfApplicationLifecycleOptions
         {
-            var builder = Host.CreateApplicationBuilder(e.Args);
-            builder.AddModularHosting();
-            builder.Services.AddJsonSettings(options => options.ApplicationName = "Axinyp.Wpf.Hosting.BasicHost");
-            builder.Services.AddResxLocalization(options =>
+            HostFactory = () => BuildHost(e.Args),
+            ShellFactory = async host =>
             {
-                options.DefaultCulture = CultureInfo.GetCultureInfo("zh-CN");
-                options.SupportedCultures.Add(CultureInfo.GetCultureInfo("zh-CN"));
-                options.SupportedCultures.Add(CultureInfo.GetCultureInfo("en-US"));
-                options.ResourceManagers.Add(new ResourceManager("Axinyp.Wpf.Hosting.Samples.BasicHost.Resources.Strings", typeof(App).Assembly));
-            });
-            builder.Services.AddWpfPresentation();
-            builder.Services.AddWpfLocalizationBindings();
-            builder.Services.AddWpfThemes(options =>
-            {
-                options.Themes.Add(new ThemeDescriptor("light", "Light",
-                    new Uri("pack://application:,,,/Axinyp.Wpf.Hosting.Samples.BasicHost;component/Themes/Light.xaml"), true));
-                options.Themes.Add(new ThemeDescriptor("dark", "Dark",
-                    new Uri("pack://application:,,,/Axinyp.Wpf.Hosting.Samples.BasicHost;component/Themes/Dark.xaml")));
-            });
-
-            // ViewModel 生命周期由业务决定；View 映射显式注册且 View 始终保持 transient。
-            builder.Services.AddSingleton<MainWindowViewModel>();
-            builder.Services.AddView<MainWindowViewModel, MainWindow>();
-
-            _host = builder.BuildModularHost();
-            await _host.StartModularHostAsync();
-
-            var windowManager = _host.Services.GetRequiredService<IWindowManager>();
-            MainWindow = await windowManager.ShowAsync<MainWindowViewModel>();
-        }
-        catch
-        {
-            _host?.Dispose();
-            _host = null;
-            Shutdown(-1);
-            throw;
-        }
+                var windowManager = host.Services.GetRequiredService<IWindowManager>();
+                return await windowManager.ShowAsync<MainWindowViewModel>();
+            },
+            FailureCaption = "Axinyp BasicHost",
+            StartupFailureMessage = "样例宿主无法启动，请查看应用日志后重试。",
+            ShutdownFailureMessage = "样例宿主关闭未能完成，请查看应用日志；再次关闭窗口将强制退出。",
+        });
     }
 
-    /// <summary>
-    /// 退出样例应用并停止模块化宿主。
-    /// </summary>
-    /// <param name="e">退出事件参数。</param>
-    protected override async void OnExit(ExitEventArgs e)
+    private static IHost BuildHost(string[] args)
     {
-        if (_host is not null)
+        var builder = Host.CreateApplicationBuilder(args);
+        builder.AddModularHosting();
+        builder.Services.AddJsonSettings(options => options.ApplicationName = "Axinyp.Wpf.Hosting.BasicHost");
+        builder.Services.AddResxLocalization(options =>
         {
-            await _host.StopModularHostAsync();
-            _host.Dispose();
-            _host = null;
-        }
+            options.DefaultCulture = CultureInfo.GetCultureInfo("zh-CN");
+            options.SupportedCultures.Add(CultureInfo.GetCultureInfo("zh-CN"));
+            options.SupportedCultures.Add(CultureInfo.GetCultureInfo("en-US"));
+            options.ResourceManagers.Add(new ResourceManager("Axinyp.Wpf.Hosting.Samples.BasicHost.Resources.Strings", typeof(App).Assembly));
+        });
+        builder.Services.AddWpfPresentation();
+        builder.Services.AddWpfLocalizationBindings();
+        builder.Services.AddWpfThemes(options =>
+        {
+            options.Themes.Add(new ThemeDescriptor("light", "Light",
+                new Uri("pack://application:,,,/Axinyp.Wpf.Hosting.Samples.BasicHost;component/Themes/Light.xaml"), true));
+            options.Themes.Add(new ThemeDescriptor("dark", "Dark",
+                new Uri("pack://application:,,,/Axinyp.Wpf.Hosting.Samples.BasicHost;component/Themes/Dark.xaml")));
+        });
 
-        base.OnExit(e);
+        // ViewModel 生命周期由业务决定；View 映射显式注册且 View 始终保持 transient。
+        builder.Services.AddSingleton<MainWindowViewModel>();
+        builder.Services.AddView<MainWindowViewModel, MainWindow>();
+
+        return builder.BuildModularHost();
     }
 }

@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\WhiteBoard.Client\WhiteBoard.Client.csproj" />
+    <ProjectReference Include="..\..\src\WhiteBoard.Client.Application.Contracts\WhiteBoard.Client.Application.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\WhiteBoard.Client.LegacyAdapters\WhiteBoard.Client.LegacyAdapters.csproj" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
