@@ -15,6 +15,7 @@ internal sealed class LegacyBoardRuntime : IAsyncDisposable
 {
     private readonly Func<WhiteboardSession> _sessionFactory;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
+    private readonly CancellationTokenSource _sessionLifetime = new();
     private WhiteboardSession? _session;
     private bool _disposed;
 
@@ -82,7 +83,11 @@ internal sealed class LegacyBoardRuntime : IAsyncDisposable
         if (package.Length is 0 or > ProductDocumentLimits.MaxPackageBytes)
             throw new InvalidDataException("白板文档大小无效。");
 
-        var document = WhiteboardDocumentSerializer.Deserialize(package.ToArray());
+        cancellationToken.ThrowIfCancellationRequested();
+        var document = await Task.Run(
+                () => WhiteboardDocumentSerializer.Deserialize(package.ToArray()),
+                cancellationToken)
+            .ConfigureAwait(false);
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -205,6 +210,7 @@ internal sealed class LegacyBoardRuntime : IAsyncDisposable
             _session = null;
             if (session is not null)
                 await session.DisposeAsync().ConfigureAwait(false);
+            _sessionLifetime.Dispose();
         }
         finally
         {
@@ -296,7 +302,7 @@ internal sealed class LegacyBoardRuntime : IAsyncDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
             session = _sessionFactory();
-            await session.StartAsync(cancellationToken).ConfigureAwait(false);
+            await session.StartAsync(_sessionLifetime.Token).ConfigureAwait(false);
             _session = session;
             return session;
         }

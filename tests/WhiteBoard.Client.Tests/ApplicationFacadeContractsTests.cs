@@ -131,6 +131,21 @@ public sealed class ApplicationFacadeContractsTests
     }
 
     [Fact]
+    public async Task LegacyRuntime_RequestCancellationDoesNotStopStartedSession()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        using var cancellation = new CancellationTokenSource();
+
+        var first = await runtime.CaptureUiSnapshotAsync(cancellation.Token);
+        cancellation.Cancel();
+
+        var second = await runtime.CaptureUiSnapshotAsync();
+
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+    }
+
+    [Fact]
     public async Task LegacyFacade_MapsAdapterFailureToInternalFailure()
     {
         await using var runtime = new LegacyBoardRuntime(
