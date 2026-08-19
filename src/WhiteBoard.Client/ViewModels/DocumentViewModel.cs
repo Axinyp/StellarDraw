@@ -14,6 +14,7 @@ public sealed partial class DocumentViewModel : ObservableObject
     private readonly IWhiteboardApplicationFacade _facade;
     private readonly IWhiteboardDocumentStore _store;
     private readonly IWhiteboardFilePicker _picker;
+    private string? _contentCheckpoint;
 
     [ObservableProperty]
     private string? _currentPath;
@@ -51,6 +52,36 @@ public sealed partial class DocumentViewModel : ObservableObject
     [RelayCommand]
     private Task SaveAsAsync() => RunExclusiveAsync(SaveAsCoreAsync);
 
+    internal async Task EnsureInitialCheckpointAsync(CancellationToken cancellationToken = default)
+    {
+        if (_contentCheckpoint is not null)
+            return;
+
+        var stamp = await _facade.CaptureContentStampAsync(cancellationToken)
+            .ConfigureAwait(true);
+        if (stamp.Succeeded && stamp.Value is not null)
+            SetContentCheckpoint(stamp.Value);
+    }
+
+    internal void ObserveContentMutation(string contentStamp)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentStamp);
+        HasUnsavedChanges = !string.Equals(
+            _contentCheckpoint,
+            contentStamp,
+            StringComparison.Ordinal);
+    }
+
+    internal void ResetForNewDocument(string contentStamp)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentStamp);
+        CurrentPath = null;
+        DisplayName = "未命名白板";
+        SetContentCheckpoint(contentStamp);
+        DocumentMessage = "已创建新文档。";
+        DocumentReplaced?.Invoke(this, EventArgs.Empty);
+    }
+
     private async Task OpenCoreAsync(CancellationToken cancellationToken)
     {
         var selection = await _picker.PickOpenFileAsync(cancellationToken)
@@ -66,18 +97,16 @@ public sealed partial class DocumentViewModel : ObservableObject
             return;
         }
 
-        var replace = await _facade.ReplacePackageAsync(
-                package.Value,
-                cancellationToken)
+        var replace = await _facade.ReplacePackageAsync(package.Value, cancellationToken)
             .ConfigureAwait(true);
-        if (!replace.Succeeded)
+        if (!replace.Succeeded || replace.Value is null)
         {
             SetFailureMessage(replace.ErrorCode);
             return;
         }
 
         SetDocumentPath(selection);
-        HasUnsavedChanges = false;
+        SetContentCheckpoint(replace.Value.ContentStamp);
         DocumentMessage = $"已打开：{DisplayName}";
         DocumentReplaced?.Invoke(this, EventArgs.Empty);
     }
@@ -95,9 +124,7 @@ public sealed partial class DocumentViewModel : ObservableObject
 
     private async Task SaveAsCoreAsync(CancellationToken cancellationToken)
     {
-        var selection = await _picker.PickSaveFileAsync(
-                DisplayName,
-                cancellationToken)
+        var selection = await _picker.PickSaveFileAsync(DisplayName, cancellationToken)
             .ConfigureAwait(true);
         if (selection is null)
             return;
@@ -106,11 +133,9 @@ public sealed partial class DocumentViewModel : ObservableObject
             SetDocumentPath(selection);
     }
 
-    private async Task<bool> SaveToPathAsync(
-        string path,
-        CancellationToken cancellationToken)
+    private async Task<bool> SaveToPathAsync(string path, CancellationToken cancellationToken)
     {
-        var capture = await _facade.CapturePackageAsync(cancellationToken)
+        var capture = await _facade.CapturePackageSnapshotAsync(cancellationToken)
             .ConfigureAwait(true);
         if (!capture.Succeeded || capture.Value is null)
         {
@@ -118,10 +143,7 @@ public sealed partial class DocumentViewModel : ObservableObject
             return false;
         }
 
-        var write = await _store.WriteAtomicAsync(
-                path,
-                capture.Value,
-                cancellationToken)
+        var write = await _store.WriteAtomicAsync(path, capture.Value.Package, cancellationToken)
             .ConfigureAwait(true);
         if (!write.Succeeded)
         {
@@ -129,13 +151,28 @@ public sealed partial class DocumentViewModel : ObservableObject
             return false;
         }
 
-        HasUnsavedChanges = false;
-        DocumentMessage = $"已保存：{Path.GetFileName(path)}";
+        var currentStamp = await _facade.CaptureContentStampAsync(cancellationToken)
+            .ConfigureAwait(true);
+        if (!currentStamp.Succeeded || currentStamp.Value is null)
+        {
+            HasUnsavedChanges = true;
+            DocumentMessage = "文档已写入，但未能确认当前保存状态。";
+            return true;
+        }
+
+        if (string.Equals(capture.Value.ContentStamp, currentStamp.Value, StringComparison.Ordinal))
+        {
+            SetContentCheckpoint(capture.Value.ContentStamp);
+            DocumentMessage = $"已保存：{Path.GetFileName(path)}";
+            return true;
+        }
+
+        ObserveContentMutation(currentStamp.Value);
+        DocumentMessage = "文档已写入，但保存期间内容发生变化。";
         return true;
     }
 
-    private async Task RunExclusiveAsync(
-        Func<CancellationToken, Task> operation)
+    private async Task RunExclusiveAsync(Func<CancellationToken, Task> operation)
     {
         if (IsBusy)
             return;
@@ -153,6 +190,12 @@ public sealed partial class DocumentViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    private void SetContentCheckpoint(string contentStamp)
+    {
+        _contentCheckpoint = contentStamp;
+        HasUnsavedChanges = false;
     }
 
     private void SetDocumentPath(FileSelection selection)

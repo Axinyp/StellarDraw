@@ -3,11 +3,12 @@
 # WhiteBoard.Client.Tests
 
 ## 模块职责
-验证活跃 Client Shell 的主窗口激活、首次 Region 导航完成信号、正式 Product Document Mode 的安全状态、产品 facade、文档持久化命令以及 Client 不引用 legacy runtime；不重复覆盖冻结白板领域行为。
+验证活跃 Client Shell 的主窗口激活、首次 Region 导航完成信号、正式 Product Document Mode 的安全状态、产品 facade、按 `PageId` 的工作区用例、内容 checkpoint 文档持久化以及 Client 不引用 legacy runtime；不重复覆盖冻结白板领域行为。
 
 ## 入口与关键符号
 - `MainWindowShellTests.cs`：主窗口、Shell-ready 信号、导航失败安全状态以及正式 Shell 仅保留产品 Region 的边界。
-- `ApplicationFacadeContractsTests.cs`：产品 DTO/fake facade、legacy snapshot 映射、错误码、DI 注册、workspace ViewModel 以及 Client 输出程序集不引用 legacy runtime。
+- `ApplicationFacadeContractsTests.cs`：产品 DTO/fake facade、legacy snapshot 映射、New/AddPage/按 ID 选页/空 history 操作、稳定错误码、DI 注册、workspace ViewModel 以及 Client 输出程序集不引用 legacy runtime。
+- `DocumentPersistenceTests.cs`：打开/保存/另存为、内容 checkpoint、保存期间 mutation 不误清 dirty、文件 store 边界。
 - `Sta.cs`：共享 WPF STA Dispatcher 测试运行器。
 
 ## 依赖与配置

@@ -99,15 +99,46 @@ public sealed class MainWindowShellTests
             Task.FromResult(ApplicationResult<WorkspaceSnapshotDto>.Failure(
                 ProductErrorCode.RuntimeUnavailable));
 
-        public Task<ApplicationResult<byte[]>> CapturePackageAsync(
+        public Task<ApplicationResult<DocumentPackageSnapshotDto>> CapturePackageSnapshotAsync(
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(ApplicationResult<byte[]>.Failure(
+            Task.FromResult(ApplicationResult<DocumentPackageSnapshotDto>.Failure(
                 ProductErrorCode.RuntimeUnavailable));
 
-        public Task<ApplicationResult<bool>> ReplacePackageAsync(
+        public Task<ApplicationResult<string>> CaptureContentStampAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<string>.Failure(
+                ProductErrorCode.RuntimeUnavailable));
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> ReplacePackageAsync(
             ReadOnlyMemory<byte> package,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(ApplicationResult<bool>.Failure(
+            Task.FromResult(ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                ProductErrorCode.RuntimeUnavailable));
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> CreateNewDocumentAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                ProductErrorCode.RuntimeUnavailable));
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> AddPageAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                ProductErrorCode.RuntimeUnavailable));
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> SelectPageAsync(
+            string pageId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                ProductErrorCode.RuntimeUnavailable));
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> UndoAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                ProductErrorCode.RuntimeUnavailable));
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> RedoAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<WorkspaceOperationResultDto>.Failure(
                 ProductErrorCode.RuntimeUnavailable));
     }
 

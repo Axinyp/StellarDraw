@@ -29,6 +29,10 @@
             <StackPanel Grid.Column="1" Orientation="Horizontal">
                 <Button Margin="0,0,8,0"
                         Padding="12,6"
+                        Command="{Binding CreateNewDocumentCommand}"
+                        Content="新建" />
+                <Button Margin="0,0,8,0"
+                        Padding="12,6"
                         Command="{Binding Document.OpenCommand}"
                         Content="打开" />
                 <Button Margin="0,0,8,0"
@@ -39,6 +43,18 @@
                         Padding="12,6"
                         Command="{Binding Document.SaveAsCommand}"
                         Content="另存为" />
+                <Button Margin="0,0,8,0"
+                        Padding="12,6"
+                        Command="{Binding AddPageCommand}"
+                        Content="添加页面" />
+                <Button Margin="0,0,8,0"
+                        Padding="12,6"
+                        Command="{Binding UndoCommand}"
+                        Content="撤销" />
+                <Button Margin="0,0,8,0"
+                        Padding="12,6"
+                        Command="{Binding RedoCommand}"
+                        Content="重做" />
                 <Button Padding="12,6"
                         Command="{Binding RefreshWorkspaceCommand}"
                         Content="刷新" />
@@ -62,7 +78,8 @@
                          Margin="0,8,0,0"
                          DisplayMemberPath="Title"
                          ItemsSource="{Binding Pages}"
-                         SelectedItem="{Binding CurrentPage, Mode=OneWay}"
+                         SelectedValuePath="Id"
+                         SelectedValue="{Binding SelectedPageId, Mode=TwoWay}"
                          SelectionMode="Single" />
             </Grid>
         </Border>

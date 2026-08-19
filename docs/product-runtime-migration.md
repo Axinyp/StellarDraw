@@ -49,6 +49,22 @@ WhiteBoard.Client
 - 在正式 Client 中增加 plugin DLL 搜索、复制、动态加载或 ALC 回收路径；
 - 使用 UI 快照伪造尚未实现的编辑 mutation 或 dirty tracking。
 
+## P3：最小工作区交互与保存状态
+
+当前正式 Client 仅提供以下受控用例：
+
+- 新建空白文档；
+- 添加页面；
+- 按稳定 `PageId` 选择页面；
+- 调用当前 Session 的 Undo/Redo；
+- 打开、保存与另存为。
+
+每个工作区操作都由 facade 返回完整的权威 `WorkspaceSnapshotDto` 和不透明 `ContentStamp`。`ContentStamp` 从规范化的可持久化文档内容计算，刻意排除当前页面索引、UI revision、选择集和 history cursor。因此页面选择不会标记文档为已修改；Undo 恢复到保存 checkpoint 的内容时会恢复 clean 状态。
+
+保存先捕获同一版本的 package 与 `ContentStamp`，再执行原子文件写入，最后重新确认当前 stamp。若保存期间有内容 mutation，磁盘仍保留已写入的旧版本，但 Client 会继续保持 dirty，绝不把旧保存误标为当前 clean。新建与成功打开会建立新的 clean checkpoint。
+
+P3 不提供页面删除、重命名、背景修改、重排、复制或“撤销添加页面”：冻结 Session 未提供可验证的产品级页面管理历史。`AddPageAsync` 不会进入 legacy Undo history。P3 同样不包含画布编辑、协作、AI、MCP、plugin View 或 Compatibility Preview。
+
 ## 后续演进顺序
 
 后续产品切片应继续沿 facade 边界推进：

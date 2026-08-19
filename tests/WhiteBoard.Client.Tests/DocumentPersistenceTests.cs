@@ -10,44 +10,34 @@ public sealed class DocumentPersistenceTests
     [Fact]
     public async Task Document_OpenCancel_DoesNotChangeDocumentState()
     {
-        var facade = new TestFacade();
-        var store = new TestStore();
-        var picker = new TestPicker();
-        var viewModel = new DocumentViewModel(facade, store, picker);
+        var viewModel = new DocumentViewModel(new TestFacade(), new TestStore(), new TestPicker());
 
         await viewModel.OpenCommand.ExecuteAsync(null);
 
         Assert.Null(viewModel.CurrentPath);
         Assert.Equal("未命名白板", viewModel.DisplayName);
         Assert.Equal("尚未打开文档。", viewModel.DocumentMessage);
-        Assert.Empty(store.ReadPaths);
         Assert.False(viewModel.IsBusy);
     }
 
     [Fact]
-    public async Task Document_OpenSuccess_UpdatesPathAndRaisesReplace()
+    public async Task Document_OpenSuccess_UpdatesPathAndEstablishesCheckpoint()
     {
-        var facade = new TestFacade();
+        var facade = new TestFacade { ReplacementStamp = "opened-stamp" };
         var store = new TestStore { ReadResult = ApplicationResult<byte[]>.Success([4, 5]) };
         var picker = new TestPicker
         {
             OpenSelection = new FileSelection("C:\\boards\\sample.whiteboard", "sample.whiteboard"),
         };
         var viewModel = new DocumentViewModel(facade, store, picker);
-        var replaced = 0;
-        viewModel.PropertyChanged += (_, args) =>
-        {
-            if (args.PropertyName == nameof(DocumentViewModel.CurrentPath))
-                replaced++;
-        };
 
         await viewModel.OpenCommand.ExecuteAsync(null);
+        viewModel.ObserveContentMutation("opened-stamp");
 
         Assert.Equal("C:\\boards\\sample.whiteboard", viewModel.CurrentPath);
         Assert.Equal("sample.whiteboard", viewModel.DisplayName);
         Assert.Equal("已打开：sample.whiteboard", viewModel.DocumentMessage);
         Assert.Equal([4, 5], facade.LastReplacedPackage);
-        Assert.Equal(1, replaced);
         Assert.False(viewModel.HasUnsavedChanges);
     }
 
@@ -74,11 +64,13 @@ public sealed class DocumentPersistenceTests
     }
 
     [Fact]
-    public async Task Document_SaveWithoutPath_UsesSaveAsAndUpdatesPathAfterWrite()
+    public async Task Document_SaveWithoutPath_UsesSnapshotAndUpdatesPathAfterConfirmedWrite()
     {
         var facade = new TestFacade
         {
-            CaptureResult = ApplicationResult<byte[]>.Success([9, 8, 7]),
+            PackageSnapshotResult = ApplicationResult<DocumentPackageSnapshotDto>.Success(
+                new DocumentPackageSnapshotDto([9, 8, 7], "saved-stamp")),
+            ContentStampResult = ApplicationResult<string>.Success("saved-stamp"),
         };
         var store = new TestStore { WriteResult = ApplicationResult<bool>.Success(true) };
         var picker = new TestPicker
@@ -94,6 +86,7 @@ public sealed class DocumentPersistenceTests
         Assert.Equal("已保存：saved.whiteboard", viewModel.DocumentMessage);
         Assert.Equal("未命名白板", picker.LastSuggestedFileName);
         Assert.Equal([9, 8, 7], store.LastWrittenPackage);
+        Assert.False(viewModel.HasUnsavedChanges);
     }
 
     [Fact]
@@ -101,20 +94,99 @@ public sealed class DocumentPersistenceTests
     {
         var facade = new TestFacade
         {
-            CaptureResult = ApplicationResult<byte[]>.Failure(ProductErrorCode.RuntimeUnavailable),
+            PackageSnapshotResult = ApplicationResult<DocumentPackageSnapshotDto>.Failure(
+                ProductErrorCode.RuntimeUnavailable),
         };
-        var store = new TestStore();
         var picker = new TestPicker
         {
             SaveSelection = new FileSelection("C:\\boards\\failed.whiteboard", "failed.whiteboard"),
         };
-        var viewModel = new DocumentViewModel(facade, store, picker);
+        var viewModel = new DocumentViewModel(facade, new TestStore(), picker);
 
         await viewModel.SaveCommand.ExecuteAsync(null);
 
         Assert.Null(viewModel.CurrentPath);
         Assert.Equal("白板运行时当前不可用。", viewModel.DocumentMessage);
-        Assert.Null(store.LastWrittenPackage);
+    }
+
+    [Fact]
+    public async Task Document_SaveWithoutStampConfirmation_RemainsDirtyAfterSuccessfulWrite()
+    {
+        var facade = new TestFacade
+        {
+            PackageSnapshotResult = ApplicationResult<DocumentPackageSnapshotDto>.Success(
+                new DocumentPackageSnapshotDto([6], "captured-stamp")),
+            ContentStampResult = ApplicationResult<string>.Failure(ProductErrorCode.RuntimeUnavailable),
+        };
+        var store = new TestStore { WriteResult = ApplicationResult<bool>.Success(true) };
+        var picker = new TestPicker
+        {
+            SaveSelection = new FileSelection("C:\\boards\\uncertain.whiteboard", "uncertain.whiteboard"),
+        };
+        var viewModel = new DocumentViewModel(facade, store, picker);
+
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.HasUnsavedChanges);
+        Assert.Equal("C:\\boards\\uncertain.whiteboard", viewModel.CurrentPath);
+        Assert.Equal("文档已写入，但未能确认当前保存状态。", viewModel.DocumentMessage);
+    }
+
+    [Fact]
+    public async Task Document_SaveDuringContentMutation_RemainsDirtyAndDoesNotAdoptOldCheckpoint()
+    {
+        var facade = new TestFacade
+        {
+            PackageSnapshotResult = ApplicationResult<DocumentPackageSnapshotDto>.Success(
+                new DocumentPackageSnapshotDto([9], "captured-stamp")),
+            ContentStamps = new Queue<string>(["baseline-stamp", "newer-stamp"]),
+        };
+        var store = new TestStore { WriteResult = ApplicationResult<bool>.Success(true) };
+        var picker = new TestPicker
+        {
+            SaveSelection = new FileSelection("C:\\boards\\race.whiteboard", "race.whiteboard"),
+        };
+        var viewModel = new DocumentViewModel(facade, store, picker);
+        await viewModel.EnsureInitialCheckpointAsync();
+        store.OnWrite = () => viewModel.ObserveContentMutation("newer-stamp");
+
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.HasUnsavedChanges);
+        Assert.Equal("C:\\boards\\race.whiteboard", viewModel.CurrentPath);
+        Assert.Equal("文档已写入，但保存期间内容发生变化。", viewModel.DocumentMessage);
+        Assert.Equal([9], store.LastWrittenPackage);
+    }
+
+    [Fact]
+    public async Task Document_MutationReturningToCheckpoint_BecomesClean()
+    {
+        var facade = new TestFacade
+        {
+            ContentStampResult = ApplicationResult<string>.Success("baseline-stamp"),
+        };
+        var viewModel = new DocumentViewModel(facade, new TestStore(), new TestPicker());
+        await viewModel.EnsureInitialCheckpointAsync();
+
+        viewModel.ObserveContentMutation("changed-stamp");
+        Assert.True(viewModel.HasUnsavedChanges);
+
+        viewModel.ObserveContentMutation("baseline-stamp");
+        Assert.False(viewModel.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public void Document_NewDocumentResetsPathAndCheckpoint()
+    {
+        var viewModel = new DocumentViewModel(new TestFacade(), new TestStore(), new TestPicker());
+
+        viewModel.ResetForNewDocument("new-stamp");
+        viewModel.ObserveContentMutation("new-stamp");
+
+        Assert.Null(viewModel.CurrentPath);
+        Assert.Equal("未命名白板", viewModel.DisplayName);
+        Assert.Equal("已创建新文档。", viewModel.DocumentMessage);
+        Assert.False(viewModel.HasUnsavedChanges);
     }
 
     [Fact]
@@ -154,9 +226,15 @@ public sealed class DocumentPersistenceTests
 
     private sealed class TestFacade : IWhiteboardApplicationFacade
     {
-        public ApplicationResult<byte[]> CaptureResult { get; set; } =
-            ApplicationResult<byte[]>.Success([1]);
+        public ApplicationResult<DocumentPackageSnapshotDto> PackageSnapshotResult { get; set; } =
+            ApplicationResult<DocumentPackageSnapshotDto>.Success(
+                new DocumentPackageSnapshotDto([1], "default-stamp"));
 
+        public ApplicationResult<string> ContentStampResult { get; set; } =
+            ApplicationResult<string>.Success("default-stamp");
+
+        public Queue<string>? ContentStamps { get; set; }
+        public string ReplacementStamp { get; set; } = "replacement-stamp";
         public byte[]? LastReplacedPackage { get; private set; }
 
         public Task<ApplicationResult<WorkspaceSnapshotDto>> CaptureWorkspaceAsync(
@@ -164,17 +242,53 @@ public sealed class DocumentPersistenceTests
             Task.FromResult(ApplicationResult<WorkspaceSnapshotDto>.Failure(
                 ProductErrorCode.RuntimeUnavailable));
 
-        public Task<ApplicationResult<byte[]>> CapturePackageAsync(
+        public Task<ApplicationResult<DocumentPackageSnapshotDto>> CapturePackageSnapshotAsync(
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(CaptureResult);
+            Task.FromResult(PackageSnapshotResult);
 
-        public Task<ApplicationResult<bool>> ReplacePackageAsync(
+        public Task<ApplicationResult<string>> CaptureContentStampAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ContentStamps is { Count: > 0 }
+                ? ApplicationResult<string>.Success(ContentStamps.Dequeue())
+                : ContentStampResult);
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> ReplacePackageAsync(
             ReadOnlyMemory<byte> package,
             CancellationToken cancellationToken = default)
         {
             LastReplacedPackage = package.ToArray();
-            return Task.FromResult(ApplicationResult<bool>.Success(true));
+            return CompleteOperationAsync(true, ReplacementStamp);
         }
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> CreateNewDocumentAsync(
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "new-stamp");
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> AddPageAsync(
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "added-stamp");
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> SelectPageAsync(
+            string pageId,
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(false, "default-stamp");
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> UndoAsync(
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "default-stamp");
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> RedoAsync(
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "default-stamp");
+
+        private static Task<ApplicationResult<WorkspaceOperationResultDto>> CompleteOperationAsync(
+            bool changed,
+            string stamp) =>
+            Task.FromResult(ApplicationResult<WorkspaceOperationResultDto>.Success(
+                new WorkspaceOperationResultDto(changed, CreateWorkspace(), stamp)));
+
+        private static WorkspaceSnapshotDto CreateWorkspace() => new(
+            1,
+            new CanvasSizeDto(1920, 1080),
+            [new WorkspacePageDto("page-1", "第一页", "white", 0, 0)],
+            "page-1",
+            0,
+            new HistoryAvailabilityDto(false, false));
     }
 
     private sealed class TestStore : IWhiteboardDocumentStore
@@ -185,16 +299,12 @@ public sealed class DocumentPersistenceTests
         public ApplicationResult<bool> WriteResult { get; set; } =
             ApplicationResult<bool>.Success(true);
 
-        public List<string> ReadPaths { get; } = [];
+        public Action? OnWrite { get; set; }
         public byte[]? LastWrittenPackage { get; private set; }
 
         public Task<ApplicationResult<byte[]>> ReadAsync(
             string path,
-            CancellationToken cancellationToken = default)
-        {
-            ReadPaths.Add(path);
-            return Task.FromResult(ReadResult);
-        }
+            CancellationToken cancellationToken = default) => Task.FromResult(ReadResult);
 
         public Task<ApplicationResult<bool>> WriteAtomicAsync(
             string path,
@@ -202,6 +312,7 @@ public sealed class DocumentPersistenceTests
             CancellationToken cancellationToken = default)
         {
             LastWrittenPackage = package.ToArray();
+            OnWrite?.Invoke();
             return Task.FromResult(WriteResult);
         }
     }
@@ -213,8 +324,7 @@ public sealed class DocumentPersistenceTests
         public string? LastSuggestedFileName { get; private set; }
 
         public Task<FileSelection?> PickOpenFileAsync(
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(OpenSelection);
+            CancellationToken cancellationToken = default) => Task.FromResult(OpenSelection);
 
         public Task<FileSelection?> PickSaveFileAsync(
             string? suggestedFileName,

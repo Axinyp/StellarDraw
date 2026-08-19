@@ -28,15 +28,9 @@ public sealed class ApplicationFacadeContractsTests
     {
         var legacyRuntimeAssemblyNames = new HashSet<string>(StringComparer.Ordinal)
         {
-            "WhiteBoard.Core",
-            "WhiteBoard.UI",
-            "WhiteBoard.Protocol",
-            "WhiteBoard.AI",
-            "WhiteBoard.Mcp.Core",
-            "WhiteBoard.Plugin",
-            "WhiteBoard.Legacy.Compatibility",
-            "WhiteBoard.Contracts",
-            "WhiteBoard.Contracts.Wpf",
+            "WhiteBoard.Core", "WhiteBoard.UI", "WhiteBoard.Protocol", "WhiteBoard.AI",
+            "WhiteBoard.Mcp.Core", "WhiteBoard.Plugin", "WhiteBoard.Legacy.Compatibility",
+            "WhiteBoard.Contracts", "WhiteBoard.Contracts.Wpf",
         };
 
         var references = typeof(ClientHomeViewModel).Assembly.GetReferencedAssemblies();
@@ -49,8 +43,7 @@ public sealed class ApplicationFacadeContractsTests
     public async Task LegacyFacade_MapsPublicSessionSnapshotToProductDto()
     {
         await using var runtime = new LegacyBoardRuntime();
-        IWhiteboardApplicationFacade facade =
-            new LegacyWhiteboardApplicationFacade(runtime);
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
 
         var result = await facade.CaptureWorkspaceAsync();
 
@@ -64,34 +57,77 @@ public sealed class ApplicationFacadeContractsTests
     }
 
     [Fact]
-    public async Task LegacyFacade_MapsCancellationToStableErrorCode()
+    public async Task LegacyFacade_WorkspaceCommandsReturnAuthoritativeProductSnapshots()
     {
         await using var runtime = new LegacyBoardRuntime();
-        IWhiteboardApplicationFacade facade =
-            new LegacyWhiteboardApplicationFacade(runtime);
-        using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
 
-        var result = await facade.CaptureWorkspaceAsync(cancellation.Token);
+        var initial = await facade.CaptureContentStampAsync();
+        var added = await facade.AddPageAsync();
+        var selected = await facade.SelectPageAsync(Assert.IsType<WorkspaceOperationResultDto>(added.Value).Workspace.Pages[0].Id);
+        var current = await facade.CaptureContentStampAsync();
 
-        Assert.False(result.Succeeded);
-        Assert.Equal(ProductErrorCode.OperationCancelled, result.ErrorCode);
-        Assert.Null(result.Value);
+        Assert.True(initial.Succeeded);
+        Assert.True(added.Succeeded);
+        Assert.True(Assert.IsType<WorkspaceOperationResultDto>(added.Value).ContentChanged);
+        Assert.Equal(2, added.Value.Workspace.Pages.Count);
+        Assert.True(selected.Succeeded);
+        Assert.False(Assert.IsType<WorkspaceOperationResultDto>(selected.Value).ContentChanged);
+        Assert.NotEqual(initial.Value, added.Value.ContentStamp);
+        Assert.Equal(added.Value.ContentStamp, current.Value);
+        Assert.False(selected.Value.Workspace.History.CanUndo);
+        Assert.False(selected.Value.Workspace.History.CanRedo);
     }
 
     [Fact]
-    public async Task LegacyFacade_MapsRuntimeUnavailableWithoutRawException()
+    public async Task LegacyFacade_CreateNewDocumentAndInvalidSelectionStayWithinStableBoundary()
     {
-        var runtime = new LegacyBoardRuntime();
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+
+        var added = await facade.AddPageAsync();
+        var created = await facade.CreateNewDocumentAsync();
+        var missing = await facade.SelectPageAsync("missing-page");
+
+        Assert.True(added.Succeeded);
+        Assert.True(created.Succeeded);
+        Assert.True(Assert.IsType<WorkspaceOperationResultDto>(created.Value).ContentChanged);
+        Assert.Single(created.Value.Workspace.Pages);
+        Assert.False(created.Value.Workspace.History.CanUndo);
+        Assert.False(missing.Succeeded);
+        Assert.Equal(ProductErrorCode.PageNotFound, missing.ErrorCode);
+        Assert.Null(missing.Value);
+    }
+
+    [Fact]
+    public async Task LegacyFacade_EmptyHistoryUndoAndRedoReturnUnchangedSnapshots()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+
+        var undo = await facade.UndoAsync();
+        var redo = await facade.RedoAsync();
+
+        Assert.True(undo.Succeeded);
+        Assert.False(Assert.IsType<WorkspaceOperationResultDto>(undo.Value).ContentChanged);
+        Assert.True(redo.Succeeded);
+        Assert.False(Assert.IsType<WorkspaceOperationResultDto>(redo.Value).ContentChanged);
+    }
+
+    [Fact]
+    public async Task LegacyFacade_MapsCancellationAndRuntimeFailureToStableErrorCodes()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        var cancelled = await facade.CaptureWorkspaceAsync(cancellation.Token);
         await runtime.DisposeAsync();
-        IWhiteboardApplicationFacade facade =
-            new LegacyWhiteboardApplicationFacade(runtime);
+        var unavailable = await facade.CaptureWorkspaceAsync();
 
-        var result = await facade.CaptureWorkspaceAsync();
-
-        Assert.False(result.Succeeded);
-        Assert.Equal(ProductErrorCode.RuntimeUnavailable, result.ErrorCode);
-        Assert.Null(result.Value);
+        Assert.Equal(ProductErrorCode.OperationCancelled, cancelled.ErrorCode);
+        Assert.Equal(ProductErrorCode.RuntimeUnavailable, unavailable.ErrorCode);
     }
 
     [Fact]
@@ -99,8 +135,7 @@ public sealed class ApplicationFacadeContractsTests
     {
         await using var runtime = new LegacyBoardRuntime(
             static () => throw new InvalidOperationException("test-only failure"));
-        IWhiteboardApplicationFacade facade =
-            new LegacyWhiteboardApplicationFacade(runtime);
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
 
         var result = await facade.CaptureWorkspaceAsync();
 
@@ -125,19 +160,17 @@ public sealed class ApplicationFacadeContractsTests
     public async Task LegacyFacade_CapturesPackageAndRejectsInvalidReplacement()
     {
         await using var runtime = new LegacyBoardRuntime();
-        IWhiteboardApplicationFacade facade =
-            new LegacyWhiteboardApplicationFacade(runtime);
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
 
-        var captured = await facade.CapturePackageAsync();
+        var captured = await facade.CapturePackageSnapshotAsync();
         var replacement = await facade.ReplacePackageAsync(new byte[] { 1, 2, 3 });
         var workspace = await facade.CaptureWorkspaceAsync();
 
         Assert.True(captured.Succeeded);
-        Assert.NotEmpty(Assert.IsType<byte[]>(captured.Value));
+        Assert.NotEmpty(Assert.IsType<DocumentPackageSnapshotDto>(captured.Value).Package);
         Assert.False(replacement.Succeeded);
         Assert.Equal(ProductErrorCode.DocumentInvalid, replacement.ErrorCode);
         Assert.True(workspace.Succeeded);
-        Assert.NotNull(workspace.Value);
     }
 
     [Fact]
@@ -159,6 +192,7 @@ public sealed class ApplicationFacadeContractsTests
         Assert.Equal(7, viewModel.Revision);
         Assert.Single(viewModel.Pages);
         Assert.Equal("page-1", viewModel.CurrentPage?.Id);
+        Assert.Equal("page-1", viewModel.SelectedPageId);
         Assert.False(viewModel.CanUndo);
         Assert.False(viewModel.CanRedo);
     }
@@ -166,36 +200,59 @@ public sealed class ApplicationFacadeContractsTests
     [Fact]
     public void AdapterAssembly_DoesNotExportLegacySessionType()
     {
-        var exportedTypes = typeof(WhiteboardApplicationServiceCollectionExtensions)
-            .Assembly
-            .GetExportedTypes();
+        var exportedTypes = typeof(WhiteboardApplicationServiceCollectionExtensions).Assembly.GetExportedTypes();
 
         Assert.DoesNotContain(exportedTypes, type =>
             type == typeof(WhiteboardSession) ||
             type.FullName?.Contains("WhiteboardSession", StringComparison.Ordinal) == true);
     }
+
     private sealed class FakeWhiteboardApplicationFacade : IWhiteboardApplicationFacade
     {
+        private static readonly WorkspaceSnapshotDto Workspace = new(
+            Revision: 7,
+            CanvasSize: new CanvasSizeDto(1920, 1080),
+            Pages: [new WorkspacePageDto("page-1", "第一页", "white", 0, 3)],
+            CurrentPageId: "page-1",
+            CurrentPageIndex: 0,
+            History: new HistoryAvailabilityDto(CanUndo: false, CanRedo: false));
+
         public Task<ApplicationResult<WorkspaceSnapshotDto>> CaptureWorkspaceAsync(
-            CancellationToken cancellationToken = default)
-        {
-            var workspace = new WorkspaceSnapshotDto(
-                Revision: 7,
-                CanvasSize: new CanvasSizeDto(1920, 1080),
-                Pages: [new WorkspacePageDto("page-1", "第一页", "white", 0, 3)],
-                CurrentPageId: "page-1",
-                CurrentPageIndex: 0,
-                History: new HistoryAvailabilityDto(CanUndo: false, CanRedo: false));
-            return Task.FromResult(ApplicationResult<WorkspaceSnapshotDto>.Success(workspace));
-        }
-
-        public Task<ApplicationResult<byte[]>> CapturePackageAsync(
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(ApplicationResult<byte[]>.Success([1, 2, 3]));
+            Task.FromResult(ApplicationResult<WorkspaceSnapshotDto>.Success(Workspace));
 
-        public Task<ApplicationResult<bool>> ReplacePackageAsync(
+        public Task<ApplicationResult<DocumentPackageSnapshotDto>> CapturePackageSnapshotAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<DocumentPackageSnapshotDto>.Success(
+                new DocumentPackageSnapshotDto([1, 2, 3], "stamp-1")));
+
+        public Task<ApplicationResult<string>> CaptureContentStampAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<string>.Success("stamp-1"));
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> ReplacePackageAsync(
             ReadOnlyMemory<byte> package,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(ApplicationResult<bool>.Success(true));
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true);
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> CreateNewDocumentAsync(
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true);
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> AddPageAsync(
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true);
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> SelectPageAsync(
+            string pageId,
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(false);
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> UndoAsync(
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(false);
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> RedoAsync(
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(false);
+
+        private static Task<ApplicationResult<WorkspaceOperationResultDto>> CompleteOperationAsync(
+            bool changed) =>
+            Task.FromResult(ApplicationResult<WorkspaceOperationResultDto>.Success(
+                new WorkspaceOperationResultDto(changed, Workspace, "stamp-1")));
     }
 }

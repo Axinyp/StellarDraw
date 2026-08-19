@@ -6,33 +6,44 @@ namespace WhiteBoard.Client.Application.Contracts;
 /// </summary>
 internal interface IWhiteboardApplicationFacade
 {
-    /// <summary>
-    /// 获取当前工作区的不可变产品快照。
-    /// </summary>
-    /// <param name="cancellationToken">取消操作的令牌。</param>
-    /// <returns>包含工作区 DTO 或稳定错误码的结果。</returns>
+    /// <summary>获取当前工作区的不可变产品快照。</summary>
     Task<ApplicationResult<WorkspaceSnapshotDto>> CaptureWorkspaceAsync(
         CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// 获取当前 runtime 文档的受限持久化 package。
-    /// </summary>
-    /// <param name="cancellationToken">取消操作的令牌。</param>
-    /// <returns>包含 package bytes 或稳定错误码的结果。</returns>
-    Task<ApplicationResult<byte[]>> CapturePackageAsync(
+    /// <summary>捕获同一持久化文档版本的 package 与内容标识。</summary>
+    Task<ApplicationResult<DocumentPackageSnapshotDto>> CapturePackageSnapshotAsync(
         CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// 验证并原子替换当前 runtime 文档。
-    /// </summary>
-    /// <param name="package">受限的 versioned document package。</param>
-    /// <param name="cancellationToken">取消操作的令牌。</param>
-    /// <returns>包含成功标记或稳定错误码的结果。</returns>
-    Task<ApplicationResult<bool>> ReplacePackageAsync(
+    /// <summary>获取当前持久化内容的稳定标识，不包含页面选择等视图状态。</summary>
+    Task<ApplicationResult<string>> CaptureContentStampAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>验证并原子替换当前 runtime 文档，返回替换后的权威状态。</summary>
+    Task<ApplicationResult<WorkspaceOperationResultDto>> ReplacePackageAsync(
         ReadOnlyMemory<byte> package,
         CancellationToken cancellationToken = default);
-}
 
+    /// <summary>创建新的空白产品文档。</summary>
+    Task<ApplicationResult<WorkspaceOperationResultDto>> CreateNewDocumentAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>在当前文档中添加一页并切换到该页。</summary>
+    Task<ApplicationResult<WorkspaceOperationResultDto>> AddPageAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>按稳定页面 ID 选择页面。</summary>
+    Task<ApplicationResult<WorkspaceOperationResultDto>> SelectPageAsync(
+        string pageId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>撤销当前 runtime 的下一项可撤销内容操作。</summary>
+    Task<ApplicationResult<WorkspaceOperationResultDto>> UndoAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>重做当前 runtime 的下一项可重做内容操作。</summary>
+    Task<ApplicationResult<WorkspaceOperationResultDto>> RedoAsync(
+        CancellationToken cancellationToken = default);
+}
 
 /// <summary>
 /// Shell 可安全持有和呈现的工作区状态；不包含 Session、页面模型、选区或 WPF 对象。
@@ -45,14 +56,10 @@ internal sealed record WorkspaceSnapshotDto(
     int CurrentPageIndex,
     HistoryAvailabilityDto History);
 
-/// <summary>
-/// 产品层的逻辑画布尺寸。
-/// </summary>
+/// <summary>产品层的逻辑画布尺寸。</summary>
 internal sealed record CanvasSizeDto(float Width, float Height);
 
-/// <summary>
-/// Shell 所需的页面元数据。
-/// </summary>
+/// <summary>Shell 所需的页面元数据。</summary>
 internal sealed record WorkspacePageDto(
     string Id,
     string Title,
@@ -60,10 +67,19 @@ internal sealed record WorkspacePageDto(
     int Index,
     long Revision);
 
-/// <summary>
-/// Shell 可呈现的撤销和重做可用性。
-/// </summary>
+/// <summary>Shell 可呈现的撤销和重做可用性。</summary>
 internal sealed record HistoryAvailabilityDto(bool CanUndo, bool CanRedo);
+
+/// <summary>工作区操作后的权威快照与不透明内容标识。</summary>
+internal sealed record WorkspaceOperationResultDto(
+    bool ContentChanged,
+    WorkspaceSnapshotDto Workspace,
+    string ContentStamp);
+
+/// <summary>同一持久化文档版本的 package 与不透明内容标识。</summary>
+internal sealed record DocumentPackageSnapshotDto(
+    byte[] Package,
+    string ContentStamp);
 
 /// <summary>
 /// 产品用例向 UI 或 transport 返回的稳定结果。
@@ -71,34 +87,22 @@ internal sealed record HistoryAvailabilityDto(bool CanUndo, bool CanRedo);
 /// <typeparam name="T">成功时的 DTO 类型。</typeparam>
 internal sealed record ApplicationResult<T>(T? Value, ProductErrorCode? ErrorCode)
 {
-    /// <summary>
-    /// 指示调用是否成功。
-    /// </summary>
+    /// <summary>指示调用是否成功。</summary>
     internal bool Succeeded => ErrorCode is null;
 
-    /// <summary>
-    /// 创建成功结果。
-    /// </summary>
-    /// <param name="value">返回的不可变 DTO。</param>
-    /// <returns>成功结果。</returns>
+    /// <summary>创建成功结果。</summary>
     internal static ApplicationResult<T> Success(T value)
     {
         ArgumentNullException.ThrowIfNull(value);
         return new ApplicationResult<T>(value, null);
     }
 
-    /// <summary>
-    /// 创建不含原始异常的失败结果。
-    /// </summary>
-    /// <param name="errorCode">稳定错误码。</param>
-    /// <returns>失败结果。</returns>
+    /// <summary>创建不含原始异常的失败结果。</summary>
     internal static ApplicationResult<T> Failure(ProductErrorCode errorCode) =>
         new(default, errorCode);
 }
 
-/// <summary>
-/// 跨 Shell 和未来 transport 保持稳定的产品错误分类。
-/// </summary>
+/// <summary>跨 Shell 和未来 transport 保持稳定的产品错误分类。</summary>
 internal enum ProductErrorCode
 {
     /// <summary>产品 runtime 尚不可用。</summary>
@@ -109,6 +113,9 @@ internal enum ProductErrorCode
 
     /// <summary>文档 package 无效或超出产品限制。</summary>
     DocumentInvalid,
+
+    /// <summary>请求的页面不存在或页面标识无效。</summary>
+    PageNotFound,
 
     /// <summary>文档文件存储失败。</summary>
     StorageFailure,
