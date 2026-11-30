@@ -10,13 +10,13 @@
 - `MainWindow.xaml.cs`：注册 `WhiteBoard.Client.Main` Region、导航到 `ClientHomeViewModel`、仅保留正式产品 Region 槽位及 Shell-ready 异步信号。
 - `../WhiteBoard.Client.Application.Contracts`：P3 产品 facade 的内部稳定 DTO、内容 checkpoint 和错误码边界。
 - `../WhiteBoard.Client.LegacyAdapters`：P3 私有 runtime 和 legacy public snapshot adapter；Shell 不直接引用 `WhiteBoard.Core`。
-- `ViewModels/MainWindowViewModel.cs`、`ClientHomeViewModel.cs`：Shell 状态、按 `PageId` 驱动的页面选择、最小工作区命令与保存 checkpoint 状态。
+- `ViewModels/MainWindowViewModel.cs`、`ClientHomeViewModel.cs`、`Application/Operations/ProductOperationCoordinator.cs`：Shell 状态、按 `PageId` 驱动的页面选择、单一 FIFO 产品操作域、document generation 与保存 checkpoint 状态。
 
 ## 依赖与配置
 `net10.0-windows` WinExe，依赖 Hosting/Hosting.Wpf、Microsoft Generic Host、CommunityToolkit.Mvvm、Application.Contracts 和 LegacyAdapters。正式 Client 不引用或复制 legacy plugin、Compatibility 或 legacy Contracts。环境变量 `WHITEBOARD_CLIENT_AUTOCLOSE_SECONDS` 仅用于无人值守验证。
 
 ## 测试
-`tests/WhiteBoard.Client.Tests` 覆盖正式 Shell 激活、首次导航 Shell-ready 信号、失败时安全状态、产品 facade、按 `PageId` 的最小工作区命令、内容 checkpoint 保存竞态与文档命令；WPF 测试需 STA。Compatibility 的详细生命周期由独立测试项目和 Spike trusted artifact smoke 覆盖。
+`tests/WhiteBoard.Client.Tests` 覆盖正式 Shell 激活、首次导航 Shell-ready 信号、失败时安全状态、产品 facade、按 `PageId` 的最小工作区命令、P4 共享产品操作串行化、保存 checkpoint 竞态与文档命令；WPF 测试需 STA。Compatibility 的详细生命周期由独立测试项目和 Spike trusted artifact smoke 覆盖。
 
 ## 边界与导航
 - Client 是 Axinyp 的正式消费者，不把白板领域能力下沉到框架。

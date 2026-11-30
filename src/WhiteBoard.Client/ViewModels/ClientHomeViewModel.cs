@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using WhiteBoard.Client.Application.Contracts;
 using WhiteBoard.Client.Application.Document;
+using WhiteBoard.Client.Application.Operations;
 
 namespace WhiteBoard.Client.ViewModels;
 
@@ -20,13 +21,24 @@ public sealed record WorkspacePageViewState(
 public sealed partial class ClientHomeViewModel : ObservableObject
 {
     private readonly IWhiteboardApplicationFacade _facade;
+    private readonly IProductOperationCoordinator _coordinator;
+    private readonly object _selectionSync = new();
     private bool _isApplyingSnapshot;
+    private string? _pendingPageId;
+    private string? _activePageId;
+    private Task? _selectionWorker;
+    private long _selectionIntent;
+    private long _appliedSequence;
+    private int _activeOperations;
 
     [ObservableProperty]
     private IReadOnlyList<WorkspacePageViewState> _pages = Array.Empty<WorkspacePageViewState>();
 
     [ObservableProperty]
     private WorkspacePageViewState? _currentPage;
+
+    [ObservableProperty]
+    private object? _currentCanvas;
 
     [ObservableProperty]
     private string? _selectedPageId;
@@ -59,34 +71,40 @@ public sealed partial class ClientHomeViewModel : ObservableObject
     internal ClientHomeViewModel(
         IWhiteboardApplicationFacade facade,
         IWhiteboardDocumentStore? documentStore = null,
-        IWhiteboardFilePicker? filePicker = null)
+        IWhiteboardFilePicker? filePicker = null,
+        IProductOperationCoordinator? coordinator = null)
     {
         _facade = facade ?? throw new ArgumentNullException(nameof(facade));
+        _coordinator = coordinator ?? new ProductOperationCoordinator();
         if (documentStore is not null && filePicker is not null)
         {
-            Document = new DocumentViewModel(_facade, documentStore, filePicker);
-            Document.DocumentReplaced += (_, _) => _ = RefreshAsync();
+            Document = new DocumentViewModel(_facade, documentStore, filePicker, _coordinator);
+            Document.DocumentReplaced += OnDocumentReplaced;
         }
     }
 
     /// <summary>从产品 facade 刷新当前工作区快照。</summary>
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
-        if (IsLoading)
-            return;
-
-        IsLoading = true;
+        BeginOperation();
         try
         {
-            var result = await _facade.CaptureWorkspaceAsync(cancellationToken)
-                .ConfigureAwait(true);
+            var coordinated = await _coordinator.ExecuteAsync(
+                () => _facade.CaptureWorkspaceAsync(cancellationToken),
+                cancellationToken: cancellationToken).ConfigureAwait(true);
+            var result = coordinated.Value;
             if (!result.Succeeded || result.Value is null)
             {
                 WorkspaceMessage = GetFailureMessage(result.ErrorCode);
                 return;
             }
 
-            ApplySnapshot(result.Value);
+            if (coordinated.Sequence >= _appliedSequence)
+            {
+                _appliedSequence = coordinated.Sequence;
+                ApplySnapshot(result.Value);
+            }
+
             if (Document is not null)
                 await Document.EnsureInitialCheckpointAsync(cancellationToken).ConfigureAwait(true);
         }
@@ -94,9 +112,13 @@ public sealed partial class ClientHomeViewModel : ObservableObject
         {
             WorkspaceMessage = GetFailureMessage(ProductErrorCode.OperationCancelled);
         }
+        catch (Exception)
+        {
+            WorkspaceMessage = GetFailureMessage(ProductErrorCode.InternalFailure);
+        }
         finally
         {
-            IsLoading = false;
+            EndOperation();
         }
     }
 
@@ -112,12 +134,15 @@ public sealed partial class ClientHomeViewModel : ObservableObject
     private Task AddPageAsync() => RunWorkspaceOperationAsync(_facade.AddPageAsync);
 
     [RelayCommand]
-    private Task SelectPageAsync() =>
-        string.IsNullOrWhiteSpace(SelectedPageId)
-            ? Task.CompletedTask
-            : RunWorkspaceOperationAsync(
-                token => _facade.SelectPageAsync(SelectedPageId, token),
-                restoreWorkspaceOnFailure: true);
+    private Task SelectPageAsync()
+    {
+        if (string.IsNullOrWhiteSpace(SelectedPageId))
+            return Task.CompletedTask;
+
+        QueueSelection(SelectedPageId);
+        lock (_selectionSync)
+            return _selectionWorker ?? Task.CompletedTask;
+    }
 
     [RelayCommand]
     private Task UndoAsync() => RunWorkspaceOperationAsync(_facade.UndoAsync);
@@ -127,22 +152,100 @@ public sealed partial class ClientHomeViewModel : ObservableObject
 
     partial void OnSelectedPageIdChanged(string? value)
     {
-        if (!_isApplyingSnapshot && !string.IsNullOrWhiteSpace(value))
-            _ = SelectPageAsync();
+        if (_isApplyingSnapshot && !string.IsNullOrWhiteSpace(value))
+            return;
+
+        if (string.IsNullOrWhiteSpace(value))
+            return;
+
+        QueueSelection(value);
+    }
+
+    private void QueueSelection(string pageId)
+    {
+        lock (_selectionSync)
+        {
+            if (string.Equals(_pendingPageId, pageId, StringComparison.Ordinal) ||
+                (string.IsNullOrWhiteSpace(_pendingPageId) &&
+                 string.Equals(_activePageId, pageId, StringComparison.Ordinal)) ||
+                (_selectionWorker is null &&
+                 string.Equals(CurrentPage?.Id, pageId, StringComparison.Ordinal)))
+                return;
+
+            _pendingPageId = pageId;
+            _selectionIntent++;
+            _selectionWorker ??= ConsumePendingSelectionAsync();
+        }
+    }
+
+    private async Task ConsumePendingSelectionAsync()
+    {
+        try
+        {
+            while (true)
+            {
+                string? pageId;
+                long intent;
+                lock (_selectionSync)
+                {
+                    pageId = _pendingPageId;
+                    _pendingPageId = null;
+                    intent = _selectionIntent;
+                }
+
+                if (string.IsNullOrWhiteSpace(pageId))
+                    return;
+
+                try
+                {
+                    lock (_selectionSync)
+                        _activePageId = pageId;
+
+                    await SelectPageCoreAsync(pageId, intent).ConfigureAwait(true);
+                }
+                finally
+                {
+                    lock (_selectionSync)
+                        _activePageId = null;
+                }
+            }
+        }
+        catch (Exception)
+        {
+            WorkspaceMessage = GetFailureMessage(ProductErrorCode.InternalFailure);
+        }
+        finally
+        {
+            lock (_selectionSync)
+            {
+                _selectionWorker = null;
+                if (!string.IsNullOrWhiteSpace(_pendingPageId))
+                    _selectionWorker = ConsumePendingSelectionAsync();
+            }
+        }
+    }
+
+    private async Task SelectPageCoreAsync(string pageId, long intent)
+    {
+        await RunWorkspaceOperationAsync(
+            token => _facade.SelectPageAsync(pageId, token),
+            restoreWorkspaceOnFailure: true,
+            applyResult: intent == Interlocked.Read(ref _selectionIntent)).ConfigureAwait(true);
     }
 
     private async Task RunWorkspaceOperationAsync(
         Func<CancellationToken, Task<ApplicationResult<WorkspaceOperationResultDto>>> operation,
         Action<WorkspaceOperationResultDto>? success = null,
-        bool restoreWorkspaceOnFailure = false)
+        bool restoreWorkspaceOnFailure = false,
+        bool applyResult = true)
     {
-        if (IsLoading)
-            return;
-
-        IsLoading = true;
+        BeginOperation();
         try
         {
-            var result = await operation(CancellationToken.None).ConfigureAwait(true);
+            var coordinated = await _coordinator.ExecuteAsync(
+                () => operation(CancellationToken.None),
+                result => result.Succeeded && result.Value?.ContentChanged == true).ConfigureAwait(true);
+            var result = coordinated.Value;
             if (!result.Succeeded || result.Value is null)
             {
                 WorkspaceMessage = GetFailureMessage(result.ErrorCode);
@@ -151,30 +254,61 @@ public sealed partial class ClientHomeViewModel : ObservableObject
                 return;
             }
 
-            ApplySnapshot(result.Value.Workspace);
-            if (result.Value.ContentChanged)
-                Document?.ObserveContentMutation(result.Value.ContentStamp);
-            success?.Invoke(result.Value);
+            if (applyResult && coordinated.Sequence >= _appliedSequence)
+            {
+                _appliedSequence = coordinated.Sequence;
+                ApplySnapshot(result.Value.Workspace);
+                if (result.Value.ContentChanged)
+                    Document?.ObserveContentMutation(result.Value.ContentStamp);
+                success?.Invoke(result.Value);
+            }
         }
         catch (OperationCanceledException)
         {
             WorkspaceMessage = GetFailureMessage(ProductErrorCode.OperationCancelled);
         }
+        catch (Exception)
+        {
+            WorkspaceMessage = GetFailureMessage(ProductErrorCode.InternalFailure);
+        }
         finally
         {
-            IsLoading = false;
+            EndOperation();
         }
     }
 
     private async Task RestoreWorkspaceAsync()
     {
-        var snapshot = await _facade.CaptureWorkspaceAsync().ConfigureAwait(true);
-        if (snapshot.Succeeded && snapshot.Value is not null)
+        var snapshot = await _coordinator.ExecuteAsync(
+            () => _facade.CaptureWorkspaceAsync()).ConfigureAwait(true);
+        if (snapshot.Value.Succeeded && snapshot.Value.Value is not null)
         {
             var failureMessage = WorkspaceMessage;
-            ApplySnapshot(snapshot.Value);
+            if (snapshot.Sequence >= _appliedSequence)
+            {
+                _appliedSequence = snapshot.Sequence;
+                ApplySnapshot(snapshot.Value.Value);
+            }
             WorkspaceMessage = failureMessage;
         }
+    }
+
+    private void OnDocumentReplaced(object? sender, WorkspaceOperationResultDto result)
+    {
+        _appliedSequence = _coordinator.CurrentSequence;
+        ApplySnapshot(result.Workspace);
+    }
+
+    private void BeginOperation()
+    {
+        _activeOperations++;
+        IsLoading = true;
+    }
+
+    private void EndOperation()
+    {
+        _activeOperations--;
+        IsLoading = _activeOperations != 0;
     }
 
     private void ApplySnapshot(WorkspaceSnapshotDto workspace)
@@ -191,6 +325,7 @@ public sealed partial class ClientHomeViewModel : ObservableObject
                     page.Revision))
                 .ToArray();
             CurrentPage = Pages.FirstOrDefault(page => page.Id == workspace.CurrentPageId);
+            CurrentCanvas = workspace.CurrentCanvas;
             SelectedPageId = workspace.CurrentPageId;
             Revision = workspace.Revision;
             CanUndo = workspace.History.CanUndo;

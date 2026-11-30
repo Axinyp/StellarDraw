@@ -1,6 +1,7 @@
 using System.IO;
 using WhiteBoard.Client.Application.Contracts;
 using WhiteBoard.Client.Application.Document;
+using WhiteBoard.Client.Application.Operations;
 using WhiteBoard.Client.ViewModels;
 
 namespace WhiteBoard.Client.Tests;
@@ -190,6 +191,48 @@ public sealed class DocumentPersistenceTests
     }
 
     [Fact]
+    public async Task Document_SaveAndNewDocument_ShareCoordinatorWithoutLatePathWriteBack()
+    {
+        using var coordinator = new ProductOperationCoordinator();
+        var facade = new TestFacade
+        {
+            PackageSnapshotResult = ApplicationResult<DocumentPackageSnapshotDto>.Success(
+                new DocumentPackageSnapshotDto([7], "saved-stamp")),
+            ContentStampResult = ApplicationResult<string>.Success("saved-stamp"),
+        };
+        var writeStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseWrite = new TaskCompletionSource<ApplicationResult<bool>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var store = new TestStore
+        {
+            WriteStarted = writeStarted,
+            WriteCompletion = releaseWrite,
+        };
+        var picker = new TestPicker
+        {
+            SaveSelection = new FileSelection("C:\\boards\\queued.whiteboard", "queued.whiteboard"),
+        };
+        var home = new ClientHomeViewModel(facade, store, picker, coordinator);
+        var document = Assert.IsType<DocumentViewModel>(home.Document);
+
+        var save = document.SaveCommand.ExecuteAsync(null);
+        await writeStarted.Task;
+
+        var createNew = home.CreateNewDocumentCommand.ExecuteAsync(null);
+        Assert.False(createNew.IsCompleted);
+        Assert.Equal(0, facade.CreateNewDocumentCalls);
+
+        releaseWrite.TrySetResult(ApplicationResult<bool>.Success(true));
+        await Task.WhenAll(save, createNew);
+
+        Assert.Equal(1, facade.CreateNewDocumentCalls);
+        Assert.Null(document.CurrentPath);
+        Assert.Equal("未命名白板", document.DisplayName);
+        Assert.Equal("已创建新文档。", document.DocumentMessage);
+        Assert.Equal(1, coordinator.CurrentGeneration);
+    }
+
+    [Fact]
     public async Task FileStore_WriteAndRead_RoundTripsAndCleansTemporaryFiles()
     {
         using var directory = new TemporaryDirectory();
@@ -235,6 +278,7 @@ public sealed class DocumentPersistenceTests
 
         public Queue<string>? ContentStamps { get; set; }
         public string ReplacementStamp { get; set; } = "replacement-stamp";
+        public int CreateNewDocumentCalls { get; private set; }
         public byte[]? LastReplacedPackage { get; private set; }
 
         public Task<ApplicationResult<WorkspaceSnapshotDto>> CaptureWorkspaceAsync(
@@ -261,7 +305,11 @@ public sealed class DocumentPersistenceTests
         }
 
         public Task<ApplicationResult<WorkspaceOperationResultDto>> CreateNewDocumentAsync(
-            CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "new-stamp");
+            CancellationToken cancellationToken = default)
+        {
+            CreateNewDocumentCalls++;
+            return CompleteOperationAsync(true, "new-stamp");
+        }
 
         public Task<ApplicationResult<WorkspaceOperationResultDto>> AddPageAsync(
             CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "added-stamp");
@@ -288,7 +336,8 @@ public sealed class DocumentPersistenceTests
             [new WorkspacePageDto("page-1", "第一页", "white", 0, 0)],
             "page-1",
             0,
-            new HistoryAvailabilityDto(false, false));
+            new HistoryAvailabilityDto(false, false),
+            new CanvasSnapshotDto("page-1", 0, new CanvasSizeDto(1920, 1080), "white", []));
     }
 
     private sealed class TestStore : IWhiteboardDocumentStore
@@ -300,6 +349,8 @@ public sealed class DocumentPersistenceTests
             ApplicationResult<bool>.Success(true);
 
         public Action? OnWrite { get; set; }
+        public TaskCompletionSource? WriteStarted { get; set; }
+        public TaskCompletionSource<ApplicationResult<bool>>? WriteCompletion { get; set; }
         public byte[]? LastWrittenPackage { get; private set; }
 
         public Task<ApplicationResult<byte[]>> ReadAsync(
@@ -313,7 +364,8 @@ public sealed class DocumentPersistenceTests
         {
             LastWrittenPackage = package.ToArray();
             OnWrite?.Invoke();
-            return Task.FromResult(WriteResult);
+            WriteStarted?.TrySetResult();
+            return WriteCompletion?.Task ?? Task.FromResult(WriteResult);
         }
     }
 

@@ -3,6 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using WhiteBoard.Client.Application.Contracts;
 using WhiteBoard.Core.Domain;
+using WhiteBoard.Core.Domain.Objects;
+using WhiteBoard.Core.Services;
 
 namespace WhiteBoard.Client.LegacyAdapters;
 
@@ -224,8 +226,284 @@ internal sealed class LegacyWhiteboardApplicationFacade : IWhiteboardApplication
             snapshot.Pages.CurrentIndex,
             new HistoryAvailabilityDto(
                 snapshot.History.CanUndo,
-                snapshot.History.CanRedo));
+                snapshot.History.CanRedo),
+            MapCanvas(snapshot));
     }
+
+    private static CanvasSnapshotDto MapCanvas(SessionUiSnapshot snapshot)
+    {
+        var canvasSize = new CanvasSizeDto(snapshot.CanvasSize.Width, snapshot.CanvasSize.Height);
+        try
+        {
+            var page = PageSerializer.Deserialize(
+                snapshot.CurrentPage.Data,
+                snapshot.CurrentPage.PageId,
+                snapshot.CurrentPage.Title);
+            var sourceObjects = page.GetAllObjects()
+                .OrderBy(item => item.ZIndex)
+                .ToArray();
+            var displayObjects = MapCanvasObjects(sourceObjects, canvasSize);
+            return new CanvasSnapshotDto(
+                snapshot.CurrentPage.PageId,
+                snapshot.CurrentPage.Version,
+                canvasSize,
+                snapshot.CurrentPage.Background,
+                new ReadOnlyCollection<CanvasObjectDto>(displayObjects));
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or OverflowException)
+        {
+            return CreateInvalidCanvas(snapshot, canvasSize);
+        }
+    }
+
+    private static CanvasSnapshotDto CreateInvalidCanvas(
+        SessionUiSnapshot snapshot,
+        CanvasSizeDto canvasSize) =>
+        new(
+            snapshot.CurrentPage.PageId,
+            snapshot.CurrentPage.Version,
+            canvasSize,
+            snapshot.CurrentPage.Background,
+            new ReadOnlyCollection<CanvasObjectDto>(
+                [CreatePagePlaceholder(canvasSize, CanvasPlaceholderKind.InvalidContent)]));
+
+    private static CanvasObjectDto[] MapCanvasObjects(
+        IReadOnlyList<WhiteboardObject> sourceObjects,
+        CanvasSizeDto canvasSize)
+    {
+        var isTruncated = sourceObjects.Count > ProductDocumentLimits.MaxCanvasObjectCount;
+        var capacity = isTruncated
+            ? ProductDocumentLimits.MaxCanvasObjectCount - 1
+            : sourceObjects.Count;
+        var displayObjects = new List<CanvasObjectDto>(Math.Max(0, capacity) + (isTruncated ? 1 : 0));
+        foreach (var sourceObject in sourceObjects.Take(capacity))
+        {
+            var mapped = MapCanvasObject(sourceObject);
+            if (mapped is not null)
+                displayObjects.Add(mapped);
+        }
+
+        if (isTruncated)
+            displayObjects.Add(CreatePagePlaceholder(canvasSize, CanvasPlaceholderKind.Truncated));
+        return displayObjects.ToArray();
+    }
+
+    private static CanvasObjectDto? MapCanvasObject(WhiteboardObject sourceObject)
+    {
+        if (!TryCreateObjectMetadata(sourceObject, out var bounds, out var transform))
+            return null;
+
+        try
+        {
+            return sourceObject switch
+            {
+                StrokeObject stroke => MapStroke(stroke, bounds, transform),
+                ShapeObject shape => MapShape(shape, bounds, transform),
+                PathObject path => MapPath(path, bounds, transform),
+                TextObject text => MapText(text, bounds, transform),
+                ImageObject image => MapImage(image, bounds, transform),
+                _ => CreatePlaceholder(sourceObject, bounds, transform, CanvasPlaceholderKind.Unsupported),
+            };
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or OverflowException)
+        {
+            return CreatePlaceholder(sourceObject, bounds, transform, CanvasPlaceholderKind.InvalidContent);
+        }
+    }
+
+    private static CanvasObjectDto MapStroke(
+        StrokeObject stroke,
+        CanvasBoundsDto bounds,
+        CanvasTransformDto transform)
+    {
+        if (stroke.Points.Count is < 2 or > ProductDocumentLimits.MaxCanvasStrokePointCount ||
+            !float.IsFinite(stroke.Style.Thickness) || stroke.Style.Thickness <= 0)
+        {
+            return CreatePlaceholder(stroke, bounds, transform, CanvasPlaceholderKind.InvalidContent);
+        }
+
+        var points = stroke.Points
+            .Select(point => new CanvasPointDto(point.X, point.Y))
+            .ToArray();
+        if (points.Any(point => !float.IsFinite(point.X) || !float.IsFinite(point.Y)))
+            return CreatePlaceholder(stroke, bounds, transform, CanvasPlaceholderKind.InvalidContent);
+
+        return new CanvasStrokeDto(
+            ToProductId(stroke.Id),
+            stroke.ZIndex,
+            bounds,
+            transform,
+            new ReadOnlyCollection<CanvasPointDto>(points),
+            new CanvasStrokeStyleDto(
+                MapPenKind(stroke.Style.PenType),
+                stroke.Style.ColorArgb,
+                stroke.Style.Thickness,
+                stroke.Style.IsFilled,
+                stroke.Style.IsAntiAlias));
+    }
+
+    private static CanvasObjectDto MapShape(
+        ShapeObject shape,
+        CanvasBoundsDto bounds,
+        CanvasTransformDto transform)
+    {
+        if (!float.IsFinite(shape.StrokeWidth) || shape.StrokeWidth <= 0 ||
+            !TryMapShapeKind(shape.Type, out var shapeKind))
+        {
+            return CreatePlaceholder(shape, bounds, transform, CanvasPlaceholderKind.InvalidContent);
+        }
+
+        return new CanvasShapeDto(
+            ToProductId(shape.Id),
+            shape.ZIndex,
+            bounds,
+            transform,
+            shapeKind,
+            shape.FillArgb,
+            shape.StrokeArgb,
+            shape.StrokeWidth,
+            shape.IsFilled);
+    }
+
+    private static CanvasObjectDto MapPath(
+        PathObject path,
+        CanvasBoundsDto bounds,
+        CanvasTransformDto transform)
+    {
+        if (string.IsNullOrWhiteSpace(path.PathData) ||
+            path.PathData.Length > ProductDocumentLimits.MaxCanvasPathCharacters ||
+            !float.IsFinite(path.StrokeWidth) || path.StrokeWidth <= 0)
+        {
+            return CreatePlaceholder(path, bounds, transform, CanvasPlaceholderKind.InvalidContent);
+        }
+
+        return new CanvasPathDto(
+            ToProductId(path.Id),
+            path.ZIndex,
+            bounds,
+            transform,
+            path.PathData,
+            path.FillArgb,
+            path.StrokeArgb,
+            path.StrokeWidth,
+            path.IsFilled);
+    }
+
+    private static CanvasObjectDto MapText(
+        TextObject text,
+        CanvasBoundsDto bounds,
+        CanvasTransformDto transform)
+    {
+        if (text.Content.Length > ProductDocumentLimits.MaxCanvasTextCharacters ||
+            string.IsNullOrWhiteSpace(text.Style.FontFamily) ||
+            text.Style.FontFamily.Length > ProductDocumentLimits.MaxCanvasFontFamilyCharacters ||
+            !float.IsFinite(text.Style.FontSize) || text.Style.FontSize <= 0)
+        {
+            return CreatePlaceholder(text, bounds, transform, CanvasPlaceholderKind.InvalidContent);
+        }
+
+        return new CanvasTextDto(
+            ToProductId(text.Id),
+            text.ZIndex,
+            bounds,
+            transform,
+            text.Content,
+            new CanvasTextStyleDto(
+                text.Style.FontFamily,
+                text.Style.FontSize,
+                text.Style.Bold,
+                text.Style.Italic,
+                text.Style.ColorArgb));
+    }
+
+    private static CanvasObjectDto MapImage(
+        ImageObject image,
+        CanvasBoundsDto bounds,
+        CanvasTransformDto transform)
+    {
+        var bytes = RawImageAssetStore.Retrieve(image.AssetId);
+        if (bytes is null || bytes.Length > ProductDocumentLimits.MaxCanvasImageBytes ||
+            !ImageAssetValidator.TryValidate(bytes, out _))
+        {
+            return CreatePlaceholder(image, bounds, transform, CanvasPlaceholderKind.ImageUnavailable);
+        }
+
+        return new CanvasImageDto(
+            ToProductId(image.Id),
+            image.ZIndex,
+            bounds,
+            transform,
+            bytes);
+    }
+
+    private static bool TryCreateObjectMetadata(
+        WhiteboardObject sourceObject,
+        out CanvasBoundsDto bounds,
+        out CanvasTransformDto transform)
+    {
+        bounds = new CanvasBoundsDto(
+            sourceObject.BoundsX,
+            sourceObject.BoundsY,
+            sourceObject.BoundsWidth,
+            sourceObject.BoundsHeight);
+        transform = new CanvasTransformDto(1, 0, 0, 1, 0, 0);
+        if (!float.IsFinite(bounds.X) || !float.IsFinite(bounds.Y) ||
+            !float.IsFinite(bounds.Width) || !float.IsFinite(bounds.Height) ||
+            bounds.Width <= 0 || bounds.Height <= 0 || sourceObject.Transform is not { Length: 6 })
+        {
+            return false;
+        }
+
+        var values = sourceObject.Transform;
+        if (values.Any(value => !float.IsFinite(value)))
+            return false;
+
+        transform = new CanvasTransformDto(
+            values[0], values[1], values[2], values[3], values[4], values[5]);
+        return true;
+    }
+
+    private static CanvasPlaceholderDto CreatePlaceholder(
+        WhiteboardObject sourceObject,
+        CanvasBoundsDto bounds,
+        CanvasTransformDto transform,
+        CanvasPlaceholderKind kind) =>
+        new(ToProductId(sourceObject.Id), sourceObject.ZIndex, bounds, transform, kind);
+
+    private static CanvasPlaceholderDto CreatePagePlaceholder(
+        CanvasSizeDto canvasSize,
+        CanvasPlaceholderKind kind) =>
+        new(
+            $"product-canvas-{kind}",
+            int.MaxValue,
+            new CanvasBoundsDto(0, 0, Math.Max(1, canvasSize.Width), Math.Max(1, canvasSize.Height)),
+            new CanvasTransformDto(1, 0, 0, 1, 0, 0),
+            kind);
+
+    private static CanvasPenKind MapPenKind(PenType penType) => penType switch
+    {
+        PenType.Pen => CanvasPenKind.Pen,
+        PenType.Highlighter => CanvasPenKind.Highlighter,
+        PenType.Marker => CanvasPenKind.Marker,
+        PenType.Eraser => CanvasPenKind.Eraser,
+        _ => CanvasPenKind.Pen,
+    };
+
+    private static bool TryMapShapeKind(ShapeType shapeType, out CanvasShapeKind shapeKind)
+    {
+        shapeKind = shapeType switch
+        {
+            ShapeType.Rectangle => CanvasShapeKind.Rectangle,
+            ShapeType.Circle => CanvasShapeKind.Circle,
+            ShapeType.Line => CanvasShapeKind.Line,
+            ShapeType.Arrow => CanvasShapeKind.Arrow,
+            ShapeType.Triangle => CanvasShapeKind.Triangle,
+            _ => default,
+        };
+        return Enum.IsDefined(shapeType);
+    }
+
+    private static string ToProductId(Guid id) => id.ToString("N");
 }
 
 /// <summary>将产品 facade 和其私有 legacy runtime 注册到 Client 应用容器。</summary>

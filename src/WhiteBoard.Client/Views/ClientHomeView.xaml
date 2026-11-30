@@ -1,6 +1,7 @@
 <UserControl x:Class="WhiteBoard.Client.Views.ClientHomeView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:WhiteBoard.Client.Controls"
              Loaded="OnLoaded">
     <Grid Margin="20">
         <Grid.RowDefinitions>
@@ -67,6 +68,11 @@
                 BorderBrush="{DynamicResource App.ForegroundBrush}"
                 BorderThickness="1">
             <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="240" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -74,6 +80,10 @@
                 <TextBlock FontWeight="SemiBold"
                            Foreground="{DynamicResource App.ForegroundBrush}"
                            Text="页面" />
+                <TextBlock Grid.Column="2"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource App.ForegroundBrush}"
+                           Text="当前页预览（只读）" />
                 <ListBox Grid.Row="1"
                          Margin="0,8,0,0"
                          DisplayMemberPath="Title"
@@ -81,6 +91,11 @@
                          SelectedValuePath="Id"
                          SelectedValue="{Binding SelectedPageId, Mode=TwoWay}"
                          SelectionMode="Single" />
+                <controls:ProductCanvasPreview Grid.Row="1"
+                                               Grid.Column="2"
+                                               Margin="0,8,0,0"
+                                               MinHeight="240"
+                                               Snapshot="{Binding CurrentCanvas}" />
             </Grid>
         </Border>
 

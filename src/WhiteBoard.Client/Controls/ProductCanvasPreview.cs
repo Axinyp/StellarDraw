@@ -1,0 +1,420 @@
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using WhiteBoard.Client.Application.Contracts;
+
+namespace WhiteBoard.Client.Controls;
+
+/// <summary>
+/// 只消费产品画布 DTO 的非交互预览控件，不持有 legacy 页面、Session 或编辑状态。
+/// </summary>
+public sealed class ProductCanvasPreview : FrameworkElement
+{
+    /// <summary>当前待显示的 <see cref="CanvasSnapshotDto"/>；其他值安全呈现为空画布。</summary>
+    public static readonly DependencyProperty SnapshotProperty =
+        DependencyProperty.Register(
+            nameof(Snapshot),
+            typeof(object),
+            typeof(ProductCanvasPreview),
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>当前待显示的产品画布快照。</summary>
+    public object? Snapshot
+    {
+        get => GetValue(SnapshotProperty);
+        set => SetValue(SnapshotProperty, value);
+    }
+
+    /// <inheritdoc />
+    protected override Size MeasureOverride(Size availableSize) => new(480, 270);
+
+    /// <inheritdoc />
+    protected override void OnRender(DrawingContext drawingContext)
+    {
+        base.OnRender(drawingContext);
+        var snapshot = Snapshot as CanvasSnapshotDto;
+        if (!TryGetCanvasSize(snapshot, out var canvasSize))
+        {
+            DrawEmptyCanvas(drawingContext, RenderSize);
+            return;
+        }
+
+        var scale = Math.Min(RenderSize.Width / canvasSize.Width, RenderSize.Height / canvasSize.Height);
+        if (!double.IsFinite(scale) || scale <= 0)
+        {
+            DrawEmptyCanvas(drawingContext, RenderSize);
+            return;
+        }
+
+        var offset = new Vector(
+            (RenderSize.Width - canvasSize.Width * scale) / 2,
+            (RenderSize.Height - canvasSize.Height * scale) / 2);
+        drawingContext.PushTransform(new MatrixTransform(
+            new Matrix(scale, 0, 0, scale, offset.X, offset.Y)));
+        try
+        {
+            drawingContext.DrawRectangle(
+                CreateBackgroundBrush(snapshot!.Background),
+                null,
+                new Rect(new Point(), canvasSize));
+            foreach (var canvasObject in snapshot.Objects)
+                RenderObjectSafely(drawingContext, canvasObject);
+        }
+        finally
+        {
+            drawingContext.Pop();
+        }
+
+        drawingContext.DrawRectangle(null, new Pen(Brushes.SlateGray, 1), new Rect(new Point(), RenderSize));
+    }
+
+    private static bool TryGetCanvasSize(CanvasSnapshotDto? snapshot, out Size canvasSize)
+    {
+        canvasSize = default;
+        if (snapshot is null || !float.IsFinite(snapshot.CanvasSize.Width) ||
+            !float.IsFinite(snapshot.CanvasSize.Height) || snapshot.CanvasSize.Width <= 0 ||
+            snapshot.CanvasSize.Height <= 0)
+        {
+            return false;
+        }
+
+        canvasSize = new Size(snapshot.CanvasSize.Width, snapshot.CanvasSize.Height);
+        return true;
+    }
+
+    private static Brush CreateBackgroundBrush(string? background)
+    {
+        if (string.IsNullOrWhiteSpace(background))
+            return Brushes.White;
+
+        try
+        {
+            var converted = new BrushConverter().ConvertFromString(background);
+            if (converted is Brush brush)
+            {
+                brush.Freeze();
+                return brush;
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or FormatException)
+        {
+            // 无效背景始终回退为白色，避免来自文档的显示配置中断 UI 渲染。
+        }
+
+        return Brushes.White;
+    }
+
+    private void RenderObjectSafely(DrawingContext drawingContext, CanvasObjectDto canvasObject)
+    {
+        if (!HasRenderableGeometry(canvasObject))
+            return;
+
+        var transformPushed = false;
+        try
+        {
+            drawingContext.PushTransform(CreateTransform(canvasObject.Transform));
+            transformPushed = true;
+            RenderObject(drawingContext, canvasObject);
+        }
+        catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException)
+        {
+            DrawPlaceholder(drawingContext, canvasObject.Bounds, "无法显示");
+        }
+        finally
+        {
+            if (transformPushed)
+                drawingContext.Pop();
+        }
+    }
+
+    private static bool HasRenderableGeometry(CanvasObjectDto canvasObject) =>
+        float.IsFinite(canvasObject.Bounds.X) && float.IsFinite(canvasObject.Bounds.Y) &&
+        float.IsFinite(canvasObject.Bounds.Width) && float.IsFinite(canvasObject.Bounds.Height) &&
+        canvasObject.Bounds.Width > 0 && canvasObject.Bounds.Height > 0 &&
+        float.IsFinite(canvasObject.Transform.M11) && float.IsFinite(canvasObject.Transform.M12) &&
+        float.IsFinite(canvasObject.Transform.M21) && float.IsFinite(canvasObject.Transform.M22) &&
+        float.IsFinite(canvasObject.Transform.OffsetX) && float.IsFinite(canvasObject.Transform.OffsetY);
+
+    private static MatrixTransform CreateTransform(CanvasTransformDto transform) =>
+        new(new Matrix(
+            transform.M11,
+            transform.M12,
+            transform.M21,
+            transform.M22,
+            transform.OffsetX,
+            transform.OffsetY));
+
+    private void RenderObject(DrawingContext drawingContext, CanvasObjectDto canvasObject)
+    {
+        switch (canvasObject)
+        {
+            case CanvasStrokeDto stroke:
+                RenderStroke(drawingContext, stroke);
+                break;
+            case CanvasShapeDto shape:
+                RenderShape(drawingContext, shape);
+                break;
+            case CanvasPathDto path:
+                RenderPath(drawingContext, path);
+                break;
+            case CanvasTextDto text:
+                RenderText(drawingContext, text);
+                break;
+            case CanvasImageDto image:
+                RenderImage(drawingContext, image);
+                break;
+            case CanvasPlaceholderDto placeholder:
+                DrawPlaceholder(drawingContext, placeholder.Bounds, GetPlaceholderLabel(placeholder.Kind));
+                break;
+            default:
+                DrawPlaceholder(drawingContext, canvasObject.Bounds, "暂不支持");
+                break;
+        }
+    }
+
+    private static void RenderStroke(DrawingContext drawingContext, CanvasStrokeDto stroke)
+    {
+        if (stroke.Points.Count < 2 || !float.IsFinite(stroke.Style.Thickness) || stroke.Style.Thickness <= 0)
+        {
+            DrawPlaceholder(drawingContext, stroke.Bounds, "笔画无效");
+            return;
+        }
+
+        var geometry = new StreamGeometry();
+        using (var context = geometry.Open())
+        {
+            context.BeginFigure(ToPoint(stroke.Points[0]), stroke.Style.IsFilled, false);
+            foreach (var point in stroke.Points.Skip(1))
+                context.LineTo(ToPoint(point), stroke.Style.IsAntiAlias, false);
+        }
+        geometry.Freeze();
+
+        var color = ToColor(stroke.Style.ColorArgb);
+        if (stroke.Style.PenKind == CanvasPenKind.Highlighter)
+            color = Color.FromArgb(120, color.R, color.G, color.B);
+        var pen = CreateRoundPen(color, stroke.Style.Thickness);
+        drawingContext.DrawGeometry(stroke.Style.IsFilled ? CreateBrush(color) : null, pen, geometry);
+    }
+
+    private static void RenderShape(DrawingContext drawingContext, CanvasShapeDto shape)
+    {
+        if (!float.IsFinite(shape.StrokeWidth) || shape.StrokeWidth <= 0)
+        {
+            DrawPlaceholder(drawingContext, shape.Bounds, "形状无效");
+            return;
+        }
+
+        var fill = shape.IsFilled ? CreateBrush(ToColor(shape.FillArgb)) : null;
+        var pen = CreateRoundPen(ToColor(shape.StrokeArgb), shape.StrokeWidth);
+        var bounds = new Rect(shape.Bounds.X, shape.Bounds.Y, shape.Bounds.Width, shape.Bounds.Height);
+        switch (shape.ShapeKind)
+        {
+            case CanvasShapeKind.Rectangle:
+                drawingContext.DrawRectangle(fill, pen, bounds);
+                break;
+            case CanvasShapeKind.Circle:
+                drawingContext.DrawEllipse(fill, pen, bounds.Location + new Vector(bounds.Width / 2, bounds.Height / 2), bounds.Width / 2, bounds.Height / 2);
+                break;
+            case CanvasShapeKind.Line:
+                drawingContext.DrawLine(pen, new Point(bounds.Left, bounds.Top + bounds.Height / 2), new Point(bounds.Right, bounds.Top + bounds.Height / 2));
+                break;
+            case CanvasShapeKind.Arrow:
+                RenderArrow(drawingContext, pen, bounds);
+                break;
+            case CanvasShapeKind.Triangle:
+                RenderTriangle(drawingContext, fill, pen, bounds);
+                break;
+            default:
+                DrawPlaceholder(drawingContext, shape.Bounds, "形状无效");
+                break;
+        }
+    }
+
+    private static void RenderPath(DrawingContext drawingContext, CanvasPathDto path)
+    {
+        if (string.IsNullOrWhiteSpace(path.PathData) ||
+            path.PathData.Length > ProductDocumentLimits.MaxCanvasPathCharacters ||
+            !float.IsFinite(path.StrokeWidth) || path.StrokeWidth <= 0)
+        {
+            DrawPlaceholder(drawingContext, path.Bounds, "路径无效");
+            return;
+        }
+
+        try
+        {
+            var geometry = Geometry.Parse(path.PathData);
+            geometry.Freeze();
+            drawingContext.DrawGeometry(
+                path.IsFilled ? CreateBrush(ToColor(path.FillArgb)) : null,
+                CreateRoundPen(ToColor(path.StrokeArgb), path.StrokeWidth),
+                geometry);
+        }
+        catch (FormatException)
+        {
+            DrawPlaceholder(drawingContext, path.Bounds, "路径无效");
+        }
+    }
+
+    private void RenderText(DrawingContext drawingContext, CanvasTextDto text)
+    {
+        if (text.Content.Length > ProductDocumentLimits.MaxCanvasTextCharacters ||
+            string.IsNullOrWhiteSpace(text.Style.FontFamily) ||
+            text.Style.FontFamily.Length > ProductDocumentLimits.MaxCanvasFontFamilyCharacters ||
+            !float.IsFinite(text.Style.FontSize) || text.Style.FontSize <= 0)
+        {
+            DrawPlaceholder(drawingContext, text.Bounds, "文本无效");
+            return;
+        }
+
+        try
+        {
+            var formatted = new FormattedText(
+                text.Content,
+                CultureInfo.CurrentUICulture,
+                FlowDirection.LeftToRight,
+                new Typeface(text.Style.FontFamily),
+                text.Style.FontSize,
+                CreateBrush(ToColor(text.Style.ColorArgb)),
+                VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            if (text.Content.Length > 0)
+            {
+                if (text.Style.Bold)
+                    formatted.SetFontWeight(FontWeights.Bold, 0, text.Content.Length);
+                if (text.Style.Italic)
+                    formatted.SetFontStyle(FontStyles.Italic, 0, text.Content.Length);
+            }
+
+            drawingContext.DrawText(formatted, new Point(text.Bounds.X, text.Bounds.Y));
+        }
+        catch (ArgumentException)
+        {
+            DrawPlaceholder(drawingContext, text.Bounds, "文本无效");
+        }
+    }
+
+    private static void RenderImage(DrawingContext drawingContext, CanvasImageDto image)
+    {
+        var bitmap = TryDecodeImage(image.DisplayBytes);
+        if (bitmap is null)
+        {
+            DrawPlaceholder(drawingContext, image.Bounds, "图片不可用");
+            return;
+        }
+
+        drawingContext.DrawImage(bitmap, new Rect(
+            image.Bounds.X,
+            image.Bounds.Y,
+            image.Bounds.Width,
+            image.Bounds.Height));
+    }
+
+    private static BitmapSource? TryDecodeImage(ReadOnlyMemory<byte> displayBytes)
+    {
+        if (displayBytes.IsEmpty || displayBytes.Length > ProductDocumentLimits.MaxCanvasImageBytes)
+            return null;
+
+        try
+        {
+            using var stream = new MemoryStream(displayBytes.ToArray(), writable: false);
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.DecodePixelWidth = 2048;
+            bitmap.StreamSource = stream;
+            bitmap.EndInit();
+            bitmap.Freeze();
+            return bitmap;
+        }
+        catch (Exception ex) when (ex is ArgumentException or FileFormatException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private static void RenderArrow(DrawingContext drawingContext, Pen pen, Rect bounds)
+    {
+        var from = new Point(bounds.Left, bounds.Top + bounds.Height / 2);
+        var to = new Point(bounds.Right, bounds.Top + bounds.Height / 2);
+        drawingContext.DrawLine(pen, from, to);
+        var length = Math.Max(1, bounds.Width);
+        var headSize = Math.Min(length * 0.25, 20);
+        drawingContext.DrawLine(pen, to, new Point(to.X - headSize, to.Y - headSize / 2));
+        drawingContext.DrawLine(pen, to, new Point(to.X - headSize, to.Y + headSize / 2));
+    }
+
+    private static void RenderTriangle(DrawingContext drawingContext, Brush? fill, Pen pen, Rect bounds)
+    {
+        var geometry = new StreamGeometry();
+        using (var context = geometry.Open())
+        {
+            context.BeginFigure(new Point(bounds.Left + bounds.Width / 2, bounds.Top), true, true);
+            context.LineTo(new Point(bounds.Right, bounds.Bottom), true, false);
+            context.LineTo(new Point(bounds.Left, bounds.Bottom), true, false);
+        }
+        geometry.Freeze();
+        drawingContext.DrawGeometry(fill, pen, geometry);
+    }
+
+    private static void DrawPlaceholder(DrawingContext drawingContext, CanvasBoundsDto bounds, string label)
+    {
+        var rectangle = new Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+        var pen = new Pen(Brushes.SlateGray, 1) { DashStyle = DashStyles.Dash };
+        drawingContext.DrawRectangle(new SolidColorBrush(Color.FromArgb(32, 100, 116, 139)), pen, rectangle);
+        var formatted = new FormattedText(
+            label,
+            CultureInfo.CurrentUICulture,
+            FlowDirection.LeftToRight,
+            new Typeface("Segoe UI"),
+            Math.Max(10, Math.Min(18, rectangle.Height / 4)),
+            Brushes.SlateGray,
+            1);
+        drawingContext.DrawText(formatted, new Point(rectangle.Left + 4, rectangle.Top + 4));
+    }
+
+    private static void DrawEmptyCanvas(DrawingContext drawingContext, Size availableSize)
+    {
+        drawingContext.DrawRectangle(Brushes.WhiteSmoke, new Pen(Brushes.SlateGray, 1), new Rect(new Point(), availableSize));
+        var formatted = new FormattedText(
+            "暂无可显示画布",
+            CultureInfo.CurrentUICulture,
+            FlowDirection.LeftToRight,
+            new Typeface("Segoe UI"),
+            14,
+            Brushes.SlateGray,
+            1);
+        drawingContext.DrawText(formatted, new Point(12, 12));
+    }
+
+    private static Pen CreateRoundPen(Color color, double thickness) =>
+        new(CreateBrush(color), thickness)
+        {
+            LineJoin = PenLineJoin.Round,
+            StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round,
+        };
+
+    private static SolidColorBrush CreateBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
+    private static Color ToColor(uint argb) => Color.FromArgb(
+        (byte)(argb >> 24),
+        (byte)(argb >> 16),
+        (byte)(argb >> 8),
+        (byte)argb);
+
+    private static Point ToPoint(CanvasPointDto point) => new(point.X, point.Y);
+
+    private static string GetPlaceholderLabel(CanvasPlaceholderKind kind) => kind switch
+    {
+        CanvasPlaceholderKind.Truncated => "内容已截断",
+        CanvasPlaceholderKind.ImageUnavailable => "图片不可用",
+        CanvasPlaceholderKind.InvalidContent => "内容无效",
+        _ => "暂不支持",
+    };
+}

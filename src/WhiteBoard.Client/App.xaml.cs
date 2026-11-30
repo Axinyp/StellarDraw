@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using WhiteBoard.Client.Application.Contracts;
 using WhiteBoard.Client.Application.Document;
+using WhiteBoard.Client.Application.Operations;
 using WhiteBoard.Client.LegacyAdapters;
 using WhiteBoard.Client.ViewModels;
 using WhiteBoard.Client.Views;
@@ -84,11 +85,13 @@ public partial class App : System.Windows.Application
         });
 
         builder.Services.AddSingleton<MainWindowViewModel>();
+        builder.Services.AddScoped<IProductOperationCoordinator, ProductOperationCoordinator>();
         builder.Services.AddTransient<ClientHomeViewModel>(serviceProvider =>
             new ClientHomeViewModel(
                 serviceProvider.GetRequiredService<IWhiteboardApplicationFacade>(),
                 serviceProvider.GetRequiredService<IWhiteboardDocumentStore>(),
-                serviceProvider.GetRequiredService<IWhiteboardFilePicker>()));
+                serviceProvider.GetRequiredService<IWhiteboardFilePicker>(),
+                serviceProvider.GetRequiredService<IProductOperationCoordinator>()));
         builder.Services.AddSingleton<IWhiteboardDocumentStore>(
             _ => new FileWhiteboardDocumentStore());
         builder.Services.AddSingleton<IWhiteboardFilePicker>(

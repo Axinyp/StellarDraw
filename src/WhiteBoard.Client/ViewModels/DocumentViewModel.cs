@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using WhiteBoard.Client.Application.Contracts;
 using WhiteBoard.Client.Application.Document;
+using WhiteBoard.Client.Application.Operations;
 
 namespace WhiteBoard.Client.ViewModels;
 
@@ -14,7 +15,9 @@ public sealed partial class DocumentViewModel : ObservableObject
     private readonly IWhiteboardApplicationFacade _facade;
     private readonly IWhiteboardDocumentStore _store;
     private readonly IWhiteboardFilePicker _picker;
+    private readonly IProductOperationCoordinator _coordinator;
     private string? _contentCheckpoint;
+    private int _activeOperations;
 
     [ObservableProperty]
     private string? _currentPath;
@@ -34,14 +37,16 @@ public sealed partial class DocumentViewModel : ObservableObject
     internal DocumentViewModel(
         IWhiteboardApplicationFacade facade,
         IWhiteboardDocumentStore store,
-        IWhiteboardFilePicker picker)
+        IWhiteboardFilePicker picker,
+        IProductOperationCoordinator? coordinator = null)
     {
         _facade = facade ?? throw new ArgumentNullException(nameof(facade));
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _picker = picker ?? throw new ArgumentNullException(nameof(picker));
+        _coordinator = coordinator ?? new ProductOperationCoordinator();
     }
 
-    internal event EventHandler? DocumentReplaced;
+    internal event EventHandler<WorkspaceOperationResultDto>? DocumentReplaced;
 
     [RelayCommand]
     private Task OpenAsync() => RunExclusiveAsync(OpenCoreAsync);
@@ -57,8 +62,10 @@ public sealed partial class DocumentViewModel : ObservableObject
         if (_contentCheckpoint is not null)
             return;
 
-        var stamp = await _facade.CaptureContentStampAsync(cancellationToken)
-            .ConfigureAwait(true);
+        var coordinated = await _coordinator.ExecuteAsync(
+            () => _facade.CaptureContentStampAsync(cancellationToken),
+            cancellationToken: cancellationToken).ConfigureAwait(true);
+        var stamp = coordinated.Value;
         if (stamp.Succeeded && stamp.Value is not null)
             SetContentCheckpoint(stamp.Value);
     }
@@ -79,7 +86,6 @@ public sealed partial class DocumentViewModel : ObservableObject
         DisplayName = "未命名白板";
         SetContentCheckpoint(contentStamp);
         DocumentMessage = "已创建新文档。";
-        DocumentReplaced?.Invoke(this, EventArgs.Empty);
     }
 
     private async Task OpenCoreAsync(CancellationToken cancellationToken)
@@ -107,8 +113,9 @@ public sealed partial class DocumentViewModel : ObservableObject
 
         SetDocumentPath(selection);
         SetContentCheckpoint(replace.Value.ContentStamp);
+        _coordinator.AdvanceGeneration();
         DocumentMessage = $"已打开：{DisplayName}";
-        DocumentReplaced?.Invoke(this, EventArgs.Empty);
+        DocumentReplaced?.Invoke(this, replace.Value);
     }
 
     private async Task SaveCoreAsync(CancellationToken cancellationToken)
@@ -129,18 +136,22 @@ public sealed partial class DocumentViewModel : ObservableObject
         if (selection is null)
             return;
 
-        if (await SaveToPathAsync(selection.Path, cancellationToken).ConfigureAwait(true))
+        if (await SaveToPathAsync(selection.Path, cancellationToken).ConfigureAwait(true)
+            is not DocumentSaveStatus.Failed and not DocumentSaveStatus.WrittenForSupersededDocument)
             SetDocumentPath(selection);
     }
 
-    private async Task<bool> SaveToPathAsync(string path, CancellationToken cancellationToken)
+    private async Task<DocumentSaveStatus> SaveToPathAsync(
+        string path,
+        CancellationToken cancellationToken)
     {
+        var startingGeneration = _coordinator.CurrentGeneration;
         var capture = await _facade.CapturePackageSnapshotAsync(cancellationToken)
             .ConfigureAwait(true);
         if (!capture.Succeeded || capture.Value is null)
         {
             SetFailureMessage(capture.ErrorCode);
-            return false;
+            return DocumentSaveStatus.Failed;
         }
 
         var write = await _store.WriteAtomicAsync(path, capture.Value.Package, cancellationToken)
@@ -148,8 +159,11 @@ public sealed partial class DocumentViewModel : ObservableObject
         if (!write.Succeeded)
         {
             SetFailureMessage(write.ErrorCode);
-            return false;
+            return DocumentSaveStatus.Failed;
         }
+
+        if (_coordinator.CurrentGeneration != startingGeneration)
+            return DocumentSaveStatus.WrittenForSupersededDocument;
 
         var currentStamp = await _facade.CaptureContentStampAsync(cancellationToken)
             .ConfigureAwait(true);
@@ -157,30 +171,34 @@ public sealed partial class DocumentViewModel : ObservableObject
         {
             HasUnsavedChanges = true;
             DocumentMessage = "文档已写入，但未能确认当前保存状态。";
-            return true;
+            return DocumentSaveStatus.WrittenButUnverified;
         }
 
         if (string.Equals(capture.Value.ContentStamp, currentStamp.Value, StringComparison.Ordinal))
         {
             SetContentCheckpoint(capture.Value.ContentStamp);
             DocumentMessage = $"已保存：{Path.GetFileName(path)}";
-            return true;
+            return DocumentSaveStatus.SavedCurrent;
         }
 
         ObserveContentMutation(currentStamp.Value);
         DocumentMessage = "文档已写入，但保存期间内容发生变化。";
-        return true;
+        return DocumentSaveStatus.WrittenButContentChanged;
     }
 
     private async Task RunExclusiveAsync(Func<CancellationToken, Task> operation)
     {
-        if (IsBusy)
-            return;
-
+        _activeOperations++;
         IsBusy = true;
         try
         {
-            await operation(CancellationToken.None).ConfigureAwait(true);
+            await _coordinator.ExecuteAsync(
+                async () =>
+                {
+                    await operation(CancellationToken.None).ConfigureAwait(false);
+                    return true;
+                },
+                _ => false).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -188,7 +206,8 @@ public sealed partial class DocumentViewModel : ObservableObject
         }
         finally
         {
-            IsBusy = false;
+            _activeOperations--;
+            IsBusy = _activeOperations != 0;
         }
     }
 
@@ -218,4 +237,13 @@ public sealed partial class DocumentViewModel : ObservableObject
             _ => "文档操作失败，请查看应用日志。",
         };
     }
+}
+
+internal enum DocumentSaveStatus
+{
+    Failed,
+    SavedCurrent,
+    WrittenButContentChanged,
+    WrittenButUnverified,
+    WrittenForSupersededDocument,
 }

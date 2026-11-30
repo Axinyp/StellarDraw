@@ -54,7 +54,8 @@ internal sealed record WorkspaceSnapshotDto(
     IReadOnlyList<WorkspacePageDto> Pages,
     string CurrentPageId,
     int CurrentPageIndex,
-    HistoryAvailabilityDto History);
+    HistoryAvailabilityDto History,
+    CanvasSnapshotDto CurrentCanvas);
 
 /// <summary>产品层的逻辑画布尺寸。</summary>
 internal sealed record CanvasSizeDto(float Width, float Height);
@@ -66,6 +67,146 @@ internal sealed record WorkspacePageDto(
     string Background,
     int Index,
     long Revision);
+
+/// <summary>
+/// 当前页面的只读显示模型。对象已由 adapter 过滤、排序和脱敏，不能反向取得 legacy 页面数据。
+/// </summary>
+internal sealed record CanvasSnapshotDto(
+    string PageId,
+    long Revision,
+    CanvasSizeDto CanvasSize,
+    string Background,
+    IReadOnlyList<CanvasObjectDto> Objects);
+
+/// <summary>画布对象共同的安全显示元数据。</summary>
+internal abstract record CanvasObjectDto(
+    string Id,
+    int ZIndex,
+    CanvasBoundsDto Bounds,
+    CanvasTransformDto Transform);
+
+/// <summary>对象在画布逻辑坐标系中的轴对齐边界。</summary>
+internal sealed record CanvasBoundsDto(float X, float Y, float Width, float Height);
+
+/// <summary>
+/// 行向量 2D transform：x'=x·M11+y·M21+OffsetX，y'=x·M12+y·M22+OffsetY。
+/// </summary>
+internal sealed record CanvasTransformDto(
+    float M11,
+    float M12,
+    float M21,
+    float M22,
+    float OffsetX,
+    float OffsetY);
+
+/// <summary>压力信息已脱敏后的笔画采样点。</summary>
+internal sealed record CanvasPointDto(float X, float Y);
+
+/// <summary>只读笔画显示数据。</summary>
+internal sealed record CanvasStrokeDto(
+    string Id,
+    int ZIndex,
+    CanvasBoundsDto Bounds,
+    CanvasTransformDto Transform,
+    IReadOnlyList<CanvasPointDto> Points,
+    CanvasStrokeStyleDto Style) : CanvasObjectDto(Id, ZIndex, Bounds, Transform);
+
+/// <summary>产品 renderer 所需的笔画样式。</summary>
+internal sealed record CanvasStrokeStyleDto(
+    CanvasPenKind PenKind,
+    uint ColorArgb,
+    float Thickness,
+    bool IsFilled,
+    bool IsAntiAlias);
+
+/// <summary>笔画的只读显示笔型。</summary>
+internal enum CanvasPenKind
+{
+    Pen,
+    Highlighter,
+    Marker,
+    Eraser,
+}
+
+/// <summary>只读几何形状显示数据。</summary>
+internal sealed record CanvasShapeDto(
+    string Id,
+    int ZIndex,
+    CanvasBoundsDto Bounds,
+    CanvasTransformDto Transform,
+    CanvasShapeKind ShapeKind,
+    uint FillArgb,
+    uint StrokeArgb,
+    float StrokeWidth,
+    bool IsFilled) : CanvasObjectDto(Id, ZIndex, Bounds, Transform);
+
+/// <summary>产品 renderer 支持的形状类型。</summary>
+internal enum CanvasShapeKind
+{
+    Rectangle,
+    Circle,
+    Line,
+    Arrow,
+    Triangle,
+}
+
+/// <summary>只读 SVG 路径显示数据。</summary>
+internal sealed record CanvasPathDto(
+    string Id,
+    int ZIndex,
+    CanvasBoundsDto Bounds,
+    CanvasTransformDto Transform,
+    string PathData,
+    uint FillArgb,
+    uint StrokeArgb,
+    float StrokeWidth,
+    bool IsFilled) : CanvasObjectDto(Id, ZIndex, Bounds, Transform);
+
+/// <summary>只读文本显示数据。</summary>
+internal sealed record CanvasTextDto(
+    string Id,
+    int ZIndex,
+    CanvasBoundsDto Bounds,
+    CanvasTransformDto Transform,
+    string Content,
+    CanvasTextStyleDto Style) : CanvasObjectDto(Id, ZIndex, Bounds, Transform);
+
+/// <summary>产品 renderer 所需的文本样式。</summary>
+internal sealed record CanvasTextStyleDto(
+    string FontFamily,
+    float FontSize,
+    bool Bold,
+    bool Italic,
+    uint ColorArgb);
+
+/// <summary>
+/// 已经 adapter 验证并复制的图片显示数据。空字节表示资源不可用，renderer 必须显示占位符。
+/// </summary>
+internal sealed record CanvasImageDto(
+    string Id,
+    int ZIndex,
+    CanvasBoundsDto Bounds,
+    CanvasTransformDto Transform,
+    ReadOnlyMemory<byte> DisplayBytes) : CanvasObjectDto(Id, ZIndex, Bounds, Transform);
+
+/// <summary>
+/// 不宜向产品边界公开细节的对象显示占位符，例如 Document、MindMap、Table 或受限内容。
+/// </summary>
+internal sealed record CanvasPlaceholderDto(
+    string Id,
+    int ZIndex,
+    CanvasBoundsDto Bounds,
+    CanvasTransformDto Transform,
+    CanvasPlaceholderKind Kind) : CanvasObjectDto(Id, ZIndex, Bounds, Transform);
+
+/// <summary>脱敏占位符分类，不携带外部路径、引用或内部结构。</summary>
+internal enum CanvasPlaceholderKind
+{
+    Unsupported,
+    Truncated,
+    ImageUnavailable,
+    InvalidContent,
+}
 
 /// <summary>Shell 可呈现的撤销和重做可用性。</summary>
 internal sealed record HistoryAvailabilityDto(bool CanUndo, bool CanRedo);
@@ -130,4 +271,10 @@ internal enum ProductErrorCode
 internal static class ProductDocumentLimits
 {
     internal const int MaxPackageBytes = 250 * 1024 * 1024;
+    internal const int MaxCanvasObjectCount = 10_000;
+    internal const int MaxCanvasStrokePointCount = 10_000;
+    internal const int MaxCanvasPathCharacters = 64 * 1024;
+    internal const int MaxCanvasTextCharacters = 32 * 1024;
+    internal const int MaxCanvasFontFamilyCharacters = 256;
+    internal const int MaxCanvasImageBytes = 20 * 1024 * 1024;
 }
