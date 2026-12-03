@@ -10,6 +10,7 @@ namespace Axinyp.AppFramework.Internal.Plugins;
 internal static class PluginRuntimeLog
 {
     public const string HostStartFailureCode = "plugin.runtime.host-start-failed";
+    public const string ScopeDisposeFailedCode = "plugin.runtime.scope-dispose-failed";
 
     public static void Loaded(ILogger? logger, PluginDescriptor descriptor)
         => Safe(logger, () => logger!.LogInformation(
@@ -57,6 +58,16 @@ internal static class PluginRuntimeLog
             descriptor.Id,
             stage,
             exceptionType));
+
+    /// <summary>
+    /// 插件 scope 释放失败：不影响 Disposed 迁移与 ALC 卸载，只记录稳定诊断代码与异常类型。
+    /// </summary>
+    public static void ScopeDisposeFailed(ILogger? logger, PluginDescriptor descriptor, string? exceptionType)
+        => Safe(logger, () => logger!.LogWarning(
+            "启动期插件 scope 释放失败 {PluginId}（ExceptionType={ExceptionType}，{DiagnosticCode}）。",
+            descriptor.Id,
+            exceptionType,
+            ScopeDisposeFailedCode));
 
     /// <summary>
     /// 宿主级启动失败不是生命周期迁移，不占独立 EventId，只记录稳定诊断代码。

@@ -128,6 +128,221 @@ public sealed class PluginRuntimeLifecycleTests : IDisposable
     }
 
     [Fact]
+    public async Task AcceptedPlugin_HasDedicatedScopeReleasedBeforeHostRootDisposal()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("plugin-scope");
+        var handle = Assert.Single(state.AcceptedHandles);
+        var order = new List<string>();
+        builder.Services.AddSingleton(_ => new RootProbe(order));
+        builder.Services.AddScoped(_ => new ScopedProbe(order));
+
+        var host = builder.BuildModularHost();
+        _ = host.Services.GetRequiredService<RootProbe>();
+        Assert.NotNull(handle.PluginServices);
+        Assert.NotSame(host.Services, handle.PluginServices);
+        _ = handle.PluginServices!.GetRequiredService<ScopedProbe>();
+
+        await host.StartAsync();
+        await host.StopAsync();
+        await ((IAsyncDisposable)host).DisposeAsync();
+
+        // 插件 scope 依赖宿主容器：必须先释放 scope，再释放根 DI。
+        Assert.Equal(["plugin", "root"], order);
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+        Assert.Equal(PluginCleanupOutcome.Success, handle.Lifecycle.CleanupOutcome);
+    }
+
+    [Fact]
+    public async Task DuplicateIdCopy_HasNoPluginScope()
+    {
+        CreateLoadablePluginDirectory("scope-duplicate", "sample.scope-duplicate");
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+        builder.AddModularHosting()
+            .AddStartupPluginsFromDirectory(_root)
+            .AddStartupPluginsFromDirectory(_root);
+        var state = StartupPluginStateStore.GetOrCreate(builder);
+
+        var host = builder.BuildModularHost();
+        var accepted = Assert.Single(state.AcceptedHandles);
+        var copy = state.AllHandles.Single(handle => !ReferenceEquals(handle, accepted));
+
+        Assert.NotNull(accepted.PluginServices);
+        Assert.Null(copy.PluginServices);
+
+        await ((IAsyncDisposable)host).DisposeAsync();
+        Assert.Equal(PluginLifecyclePhase.Unloaded, copy.Lifecycle.Phase);
+    }
+
+    [Fact]
+    public async Task BuiltButNeverStarted_ReleasesPluginScope()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("scope-never-started");
+        var handle = Assert.Single(state.AcceptedHandles);
+        var probe = new CountingDisposable();
+        builder.Services.AddScoped(_ => probe);
+
+        var host = builder.BuildModularHost();
+        _ = handle.PluginServices!.GetRequiredService<CountingDisposable>();
+
+        await ((IAsyncDisposable)host).DisposeAsync();
+
+        Assert.Equal(1, probe.DisposeCount);
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+    }
+
+    [Fact]
+    public async Task PluginScopeDisposeFailure_DoesNotBlockUnloadAndMarksCleanupFailed()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("scope-dispose-failure");
+        var handle = Assert.Single(state.AcceptedHandles);
+        var provider = new RecordingLoggerProvider();
+        builder.Logging.AddProvider(provider);
+        builder.Services.AddScoped(_ => new ThrowingScopedProbe());
+
+        var host = builder.BuildModularHost();
+        _ = handle.PluginServices!.GetRequiredService<ThrowingScopedProbe>();
+
+        var exception = await Assert.ThrowsAnyAsync<Exception>(
+            async () => await ((IAsyncDisposable)host).DisposeAsync());
+
+        Assert.Contains("插件 scope 释放失败", exception.Message);
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+        Assert.Equal(PluginCleanupOutcome.Failed, handle.Lifecycle.CleanupOutcome);
+        Assert.Throws<ObjectDisposedException>(() => host.Services);
+        var failureLog = Assert.Single(provider.Entries, entry =>
+            entry.Properties.TryGetValue("DiagnosticCode", out var code) && Equals(code, "plugin.runtime.scope-dispose-failed"));
+        Assert.Equal("sample.scope-dispose-failure", failureLog.Properties["PluginId"]);
+        Assert.Equal("System.InvalidOperationException", failureLog.Properties["ExceptionType"]);
+    }
+
+    [Fact]
+    public async Task DisposeAsync_ReleasesAsyncOnlyScopedServices()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("scope-async-only");
+        var handle = Assert.Single(state.AcceptedHandles);
+        var probe = new AsyncOnlyScopedProbe();
+        builder.Services.AddScoped(_ => probe);
+
+        var host = builder.BuildModularHost();
+        _ = handle.PluginServices!.GetRequiredService<AsyncOnlyScopedProbe>();
+
+        await ((IAsyncDisposable)host).DisposeAsync();
+
+        Assert.True(probe.Disposed);
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+    }
+
+    [Fact]
+    public async Task DisposeAsync_WaitsForPendingPluginScopeReleaseBeforeRootDisposal()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("scope-async-pending");
+        var handle = Assert.Single(state.AcceptedHandles);
+        var order = new List<string>();
+        var probe = new SuspendedAsyncScopedProbe(order);
+        builder.Services.AddSingleton(_ => new RootProbe(order));
+        builder.Services.AddScoped(_ => probe);
+
+        var host = builder.BuildModularHost();
+        _ = host.Services.GetRequiredService<RootProbe>();
+        _ = handle.PluginServices!.GetRequiredService<SuspendedAsyncScopedProbe>();
+
+        var first = Task.Run(async () => await ((IAsyncDisposable)host).DisposeAsync());
+        Task? second = null;
+        try
+        {
+            await probe.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            // scope 释放仍未完成：根 DI 不得先释放，句柄也不得提前迁移。
+            Assert.Empty(order);
+            Assert.Equal(PluginLifecyclePhase.Loaded, handle.Lifecycle.Phase);
+
+            // 专用线程上的第二个清理调用必须等待同一次清理结束，而不是提前返回。
+            var secondStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            second = Task.Factory.StartNew(() =>
+            {
+                secondStarted.TrySetResult();
+                host.Dispose();
+            }, TaskCreationOptions.LongRunning);
+            await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Task.Delay(200);
+            Assert.False(second.IsCompleted);
+            Assert.Empty(order);
+        }
+        finally
+        {
+            probe.Gate.TrySetResult();
+        }
+
+        await first.WaitAsync(TimeSpan.FromSeconds(30));
+        if (second is not null) await second.WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(["plugin", "root"], order);
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+        Assert.Equal(PluginCleanupOutcome.Success, handle.Lifecycle.CleanupOutcome);
+    }
+
+    [Fact]
+    public void PluginScopeCreationFailure_RollsBackScopesInReverseAndKeepsFailureOutcome()
+    {
+        CreateLoadablePluginDirectory("scope-create-a", "sample.scope-create-a");
+        CreateLoadablePluginDirectory("scope-create-b", "sample.scope-create-b");
+        CreateLoadablePluginDirectory("scope-create-c", "sample.scope-create-c");
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+        var order = new List<string>();
+        builder.Services.AddSingleton(_ => new RootProbe(order));
+        builder.Services.AddScoped(_ => new ScopedProbeA(order));
+        builder.Services.AddScoped(_ => new ScopedProbeB(order));
+        builder.Services.AddScoped(_ => new ThrowingScopedProbe());
+        builder.AddModularHosting().AddStartupPluginsFromDirectory(_root);
+        var state = StartupPluginStateStore.GetOrCreate(builder);
+        Assert.Equal(3, state.AcceptedHandles.Count);
+        var firstHandle = state.AcceptedHandles[0];
+
+        var host = builder.Build();
+        _ = host.Services.GetRequiredService<RootProbe>();
+
+        var calls = 0;
+        IServiceScope CreatePluginScope()
+        {
+            var index = Interlocked.Increment(ref calls);
+            if (index > 2)
+                throw new InvalidOperationException("插件 scope 创建失败（测试注入）。");
+
+            var scope = host.Services.CreateAsyncScope();
+            if (index == 1)
+            {
+                // 容器按解析逆序释放：先解析抛异常者，确保 ScopedProbeA 仍会被释放。
+                _ = scope.ServiceProvider.GetRequiredService<ThrowingScopedProbe>();
+                _ = scope.ServiceProvider.GetRequiredService<ScopedProbeA>();
+            }
+            else
+            {
+                _ = scope.ServiceProvider.GetRequiredService<ScopedProbeB>();
+            }
+            return scope;
+        }
+
+        var exception = Assert.Throws<AggregateException>(() => new PluginAwareHost(host, state, CreatePluginScope));
+
+        // 创建异常与回滚中的 scope 释放异常都保留，根 DI 仍存活。
+        Assert.Contains(exception.InnerExceptions, inner => inner.Message.Contains("插件 scope 创建失败", StringComparison.Ordinal));
+        Assert.Contains(exception.InnerExceptions, inner => inner.Message.Contains("插件 scope 释放失败", StringComparison.Ordinal));
+
+        // 部分创建失败：已创建的两个 scope 必须逆序释放，且都先于根 DI。
+        Assert.Equal(["plugin-b", "plugin-a"], order);
+        Assert.All(state.AllHandles, handle => Assert.Null(handle.PluginServices));
+
+        host.Dispose();
+        state.Dispose();
+        Assert.Equal(["plugin-b", "plugin-a", "root"], order);
+
+        // 释放失败留在首个 scope 的句柄上，清理结果记为 Failed；全部句柄正常卸载。
+        Assert.Equal(PluginCleanupOutcome.Failed, firstHandle.Lifecycle.CleanupOutcome);
+        Assert.All(state.AllHandles, handle =>
+            Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase));
+    }
+
+    [Fact]
     public async Task BuiltButNeverStarted_TakesLoadedDisposedUnloadedShortcut()
     {
         var (builder, state) = CreateBuilderWithPlugin("never-started");
@@ -445,13 +660,28 @@ public sealed class PluginRuntimeLifecycleTests : IDisposable
             descriptor, new StartupPluginLoadContext(entry, []), [], new PluginLifecycleStateMachine("throwing"));
         var normal = new StartupPluginLoadHandle(
             descriptor, new StartupPluginLoadContext(entry, []), [], new PluginLifecycleStateMachine("normal"));
+
+        // 句柄同时持有释放会抛异常的 scope：scope 与 ALC 两处失败都必须保留。
+        var scopeServices = new ServiceCollection();
+        scopeServices.AddScoped(_ => new ThrowingScopedProbe());
+        using var scopeProvider = scopeServices.BuildServiceProvider();
+        var throwingScope = scopeProvider.CreateScope();
+        _ = throwingScope.ServiceProvider.GetRequiredService<ThrowingScopedProbe>();
+        throwing.AttachPluginScope(throwingScope);
+
         // 反向遍历：throwing 先执行并失败，normal 必须继续完成卸载。
         var runtime = new StartupPluginRuntime([normal, throwing]);
 
         var exception = Assert.Throws<AggregateException>(() => runtime.Dispose());
 
-        Assert.Single(exception.InnerExceptions);
+        var handleFailure = Assert.IsType<AggregateException>(Assert.Single(exception.InnerExceptions));
+        Assert.Collection(
+            handleFailure.InnerExceptions,
+            inner => Assert.Contains("插件 scope 释放失败", inner.ToString()),
+            inner => Assert.Contains("插件卸载失败", inner.Message));
+        // ALC 卸载失败时不得误标记为 Unloaded。
         Assert.Equal(PluginLifecyclePhase.Disposed, throwing.Lifecycle.Phase);
+        Assert.Equal(PluginCleanupOutcome.Failed, throwing.Lifecycle.CleanupOutcome);
         Assert.Equal(PluginLifecyclePhase.Unloaded, normal.Lifecycle.Phase);
     }
 
@@ -520,12 +750,15 @@ public sealed class PluginRuntimeLifecycleTests : IDisposable
     {
         using var gate = new ManualResetEventSlim(false);
         var blocking = new FailingBlockingDisposable(gate);
+        var scopedProbe = new CountingDisposable();
         var (builder, state) = CreateBuilderWithPlugin("concurrent-failure");
         var handle = Assert.Single(state.AcceptedHandles);
         builder.Services.AddSingleton<IDisposable>(_ => blocking);
+        builder.Services.AddScoped(_ => scopedProbe);
         var host = builder.BuildModularHost();
         await host.StartAsync();
         _ = host.Services.GetRequiredService<IDisposable>();
+        _ = handle.PluginServices!.GetRequiredService<CountingDisposable>();
 
         var asyncDispose = Task.Run(async () => await ((IAsyncDisposable)host).DisposeAsync());
         Assert.True(blocking.Entered.Wait(TimeSpan.FromSeconds(10)));
@@ -540,6 +773,7 @@ public sealed class PluginRuntimeLifecycleTests : IDisposable
         // 等待者与发起方必须拿到同一个清理结果，而不是各自伪造异常。
         Assert.Same(failures[0], failures[1]);
         Assert.Equal(1, blocking.DisposeCount);
+        Assert.Equal(1, scopedProbe.DisposeCount);
         Assert.Equal(PluginCleanupOutcome.Failed, handle.Lifecycle.CleanupOutcome);
         Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
     }
@@ -702,6 +936,63 @@ public sealed class PluginRuntimeLifecycleTests : IDisposable
                 lock (owner.AttemptedAfterDispose) owner.AttemptedAfterDispose.Add(eventId.Id);
                 throw new InvalidOperationException("日志设施已释放（测试注入）。");
             }
+        }
+    }
+
+    private sealed class RootProbe(List<string> order) : IDisposable
+    {
+        public void Dispose() => order.Add("root");
+    }
+
+    private sealed class ScopedProbe(List<string> order) : IDisposable
+    {
+        public void Dispose() => order.Add("plugin");
+    }
+
+    private sealed class ScopedProbeA(List<string> order) : IDisposable
+    {
+        public void Dispose() => order.Add("plugin-a");
+    }
+
+    private sealed class ScopedProbeB(List<string> order) : IDisposable
+    {
+        public void Dispose() => order.Add("plugin-b");
+    }
+
+    private sealed class CountingDisposable : IDisposable
+    {
+        public int DisposeCount;
+
+        public void Dispose() => Interlocked.Increment(ref DisposeCount);
+    }
+
+    private sealed class ThrowingScopedProbe : IDisposable
+    {
+        public void Dispose() => throw new InvalidOperationException("插件 scope 释放失败（测试注入）。");
+    }
+
+    private sealed class AsyncOnlyScopedProbe : IAsyncDisposable
+    {
+        public bool Disposed;
+
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class SuspendedAsyncScopedProbe(List<string> order) : IAsyncDisposable
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Gate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async ValueTask DisposeAsync()
+        {
+            Entered.TrySetResult();
+            await Gate.Task.ConfigureAwait(false);
+            order.Add("plugin");
         }
     }
 }

@@ -65,7 +65,7 @@
 
 | 原则 | 当前落点 | 状态 |
 | --- | --- | --- |
-| 实例生命周期由 DI 封装 | 宿主单例、每个 View 独立 scope（`ViewCompositionFactory`）、构造注入；不引入第三方容器 | 已落地（宿主/视图级）；插件级独立 `ServiceProvider` 见「已确认的演进项 1」 |
+| 实例生命周期由 DI 封装 | 宿主单例、每个 View 独立 scope（`ViewCompositionFactory`）、构造注入；不引入第三方容器 | 已落地（宿主/视图级）；插件级 scope 已接入（注册未隔离），独立 `ServiceProvider` 见「已确认的演进项 1」 |
 | 应用生命周期由接口封装 | `IApplicationLifetime`（状态机）、`IApplicationLifetimeAware`、`IAsyncModuleLifecycle`、`IStartupTask`；启停由 `WpfApplicationLifecycle` 统一编排 | 已落地 |
 | 界面与业务 MVVM 解耦 | ViewModel 只持有产品 DTO；业务只经产品 Facade 访问；legacy 类型、插件句柄和 WPF 对象不跨越边界 | 已落地（正式 Client 主链路） |
 | 资源独立接口装载 | 主题经 `IThemeService` 以资源字典描述符装载，本地化经 `ILocalizationService`；UI 贡献只提供 key | 部分落地；通用资源注册见「已确认的演进项 2」 |
@@ -90,7 +90,8 @@
 - 每个插件拥有独立 `ServiceProvider`（根 scope），插件实例、单例与模块生命周期都由该容器持有。
 - 插件模块不再注册进宿主根容器；宿主侧只保留插件句柄、状态与贡献快照。
 - 卸载顺序固定为：停止接受新工作 → 释放插件 scope → 清理宿主侧引用 → `AssemblyLoadContext.Unload()` → 用诊断确认可收集。
-- 前置依赖：运行时插件生命周期状态机。不能只把现有 `StartupPluginRuntime.Dispose()` 包装成热卸载；目标生命周期见 [`plugin-system-design.md`](plugin-system-design.md) 第 6 节，Phase 1 状态机设计稿见 [`plugin-lifecycle-state-machine.md`](plugin-lifecycle-state-machine.md)（待评审）。
+- **进度（2026-12-03）**：插件级 scope 生命周期已接入（每个被接受插件一个 scope，先于 `Disposed` 释放）；独立容器与注册隔离仍未实现，完成前不得宣称插件实例已隔离。
+- 前置依赖：运行时插件生命周期状态机。不能只把现有 `StartupPluginRuntime.Dispose()` 包装成热卸载；目标生命周期见 [`plugin-system-design.md`](plugin-system-design.md) 第 6 节，Phase 1 状态机设计稿见 [`plugin-lifecycle-state-machine.md`](plugin-lifecycle-state-machine.md)。
 
 ### 2. 资源装载：`IResourceProvider` 与资源清单
 
@@ -508,7 +509,7 @@ Consumer 应向用户展示 public result 的安全消息和诊断代码；日�
 - 不承诺运行时热插拔 UI；当前仅保证“构建前发现与加载”的启动期插件模型；
 - 不引入额外第三方 IoC 容器；
 - 不默认使用命名约定扫描；
-- 启动期插件模块当前注册进宿主容器；插件级独立 `ServiceProvider` 见「已确认的演进项 1」，实现前不得宣称插件实例已隔离；
+- 启动期插件模块当前注册进宿主容器；插件级 scope 边界已接入，但插件级独立 `ServiceProvider` 与实例隔离见「已确认的演进项 1」，完成前不得宣称插件实例已隔离；
 - 插件清单当前只有 `Id`、`Version`、`EntryAssembly` 和依赖 ID；`runtime` 与语言中立形态见「已确认的演进项 3」；
 - 执行沙箱与插件隔离解耦：当前不提供执行沙箱，ALC 不作为任何安全边界；
 - 非 WPF Shell（Avalonia / MAUI）仅保留边界，当前不实现；新增核心代码不得引用任何 UI 框架命名空间；

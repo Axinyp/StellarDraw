@@ -88,7 +88,7 @@
 
 **单一清理所有者。** 现实现 `PluginAwareHost.Dispose/DisposeAsync` 分别 `Interlocked.Exchange` `_host` 与 `_pluginResources`，两个并发调用可能：A 取得 host 尚未取得资源、B 取得资源立即 `Unload()`、A 此后才释放 DI——「先 DI 后插件资源」的顺序不被保证。PR2 必须改为：清理由单一所有者执行（例如用一个清理状态 + 完成信号，让后续调用等待同一次清理结束），并保证所有调用在清理完成后才返回。这是实施要求，不声称现状已满足。
 
-**清理失败不阻断卸载。** 宿主 DI 释放抛异常时，插件资源仍必须在 `finally` 中释放（现实现已如此），`Disposed` 只表示「清理尝试已结束」。单一清理所有者负责把结果广播给全部等待者：`CleanupOutcome=Success/Failed(阶段, 异常类型)`；发起调用方重抛原始异常，等待方等到同一结果后再返回/重抛，不得提前返回，也不得因宿主释放失败而跳过 `Unload()`。
+**清理失败不阻断卸载。** 宿主 DI 释放抛异常时，插件资源仍必须在 `finally` 中释放（现实现已如此），`Disposed` 只表示「清理尝试已结束」。单一清理所有者负责把结果广播给全部等待者：`CleanupOutcome=Success/Failed(阶段, 异常类型)`；发起调用方重抛原始异常，等待方等到同一结果后再返回/重抛，不得提前返回，也不得因宿主释放失败而跳过 `Unload()`。句柄级清理中，scope 释放与 ALC 卸载的异常分别捕获后统一上抛：只有一处失败保留原异常，两处都失败时聚合。
 
 `StopAsync`、`Dispose`、`DisposeAsync` 重复调用必须幂等：第二次调用不得重复停止模块、重复释放资源或重复 `Unload()`；并发调用必须等到同一次清理完成，不能提前返回。
 
@@ -110,6 +110,8 @@
 | 其他 `IHostedService` 的 `StartAsync` 失败 | 内部阶段结果不是 `Failed`；Host 内部停止已启动服务，包装器观察不到 Stop | 不标记 `Faulted`/`Stopped`，阶段保持 `Loaded`，`StartupResult` 保持 `Pending`，记 `HostStartFailure` |
 | 正常停止中模块 `StopAsync` 失败 | 记录后继续，结束聚合为 `AggregateException` 上抛 | 先 `Stopped(Failed)`，再 `Disposed`、`Unloaded` |
 | 宿主/DI 释放抛异常 | `finally` 中仍释放插件资源；单一清理所有者广播结果 | `Disposed` + `CleanupOutcome=Failed`，原异常上抛 |
+| 插件 scope 创建中途失败 | 已创建 scope 在宿主存活时逆序释放，根 DI 不先于 scope 释放；构造异常独立上抛，清理也失败时聚合 | `Loaded -> Disposed -> Unloaded` |
+| 插件 scope 释放失败 | 记 `plugin.runtime.scope-dispose-failed`，继续根 DI 清理与 ALC 卸载；装配回滚阶段释放的 scope 失败留存在句柄上 | `CleanupOutcome=Failed`（含回滚阶段失败），原异常上抛；与卸载异常同时出现时聚合 |
 | `Unload()` 后仍有强引用 | 记录 `PluginResidualReference`，包含插件 ID 与句柄存活时长 | 保持 `Unloaded` |
 
 `Initialize`、`StartupTask`、`Start` 三类失败的回滚集合不同（失败模块自身是否在回滚列表、是否包含未 Start 模块），测试必须分别覆盖，不得合并为一个「模块启动失败」。
@@ -164,6 +166,9 @@ Phase 1 只发出 1041–1047；1048 `PluginResidualReference` 只定义、不�
 | 集成 | `Build` 成功但失败日志写入抛异常（PR2） | 先释放 Host 再卸载 ALC |
 | 集成 | 其他 `IHostedService` 的 `StartAsync` 失败（PR2） | 不标记 `Faulted`/`Stopped`，`StartupResult` 保持 `Pending`，记 `HostStartFailure`，Dispose 后 `Unloaded` |
 | 集成 | 宿主释放抛异常（PR2） | 插件资源仍释放、`CleanupOutcome=Failed`、原异常上抛 |
+| 集成 | 插件 scope 生命周期（scope 阶段） | 被接受句柄持独立 scope、副本无 scope；清理顺序为 scope → 根 DI → ALC；异步 scope 释放挂起时根 DI 不先释放，第二个清理调用不提前返回 |
+| 集成 | 插件 scope 创建中途失败（scope 阶段） | 已创建 scope 在根 DI 释放前逆序释放，原始创建异常保留 |
+| 集成 | 插件 scope 释放失败（scope 阶段） | 不阻断卸载，`CleanupOutcome=Failed`，记录 `plugin.runtime.scope-dispose-failed`（含插件 ID 与异常类型） |
 | 集成 | 真实 `PluginAwareHost` 并发 `Dispose`/`DisposeAsync`（PR2，用屏障暂停释放过程） | 释放完成前不得 `Unload`，所有调用不得提前返回，卸载仅一次 |
 | 回归 | 现有插件发现与目录去重测试 | 全部保持通过，`IPluginCatalog` 语义不变 |
 
@@ -175,11 +180,11 @@ PR1 的幂等单测只验证抽象回调与迁移规则，不能证明真实 ALC
 
 | 演进项 | 挂载位置 | 约束 |
 | --- | --- | --- |
-| 1. 插件级 ServiceProvider | `Loaded` 后创建插件 scope；`Disposed` 前释放 | 插件 scope 不注册进宿主根容器；接入后 `Disposed` 语义扩展为「插件 scope 已释放」，需单独审批 |
+| 1. 插件级 ServiceProvider | 已接入：宿主构建后为每个被接受句柄创建独立 scope；清理时先释放 scope，再进入 `Disposed` | 插件 scope 不注册进宿主根容器；`Disposed` 语义已扩展为「插件 scope 已释放」；服务注册仍在宿主根容器，容器级隔离未实现 |
 | 2. `IResourceProvider` 与资源清单 | `Loaded` 阶段按清单准备资源；`Unloaded` 前释放流 | 资源访问与插件生命周期绑定，宿主不直读插件目录 |
 | 3. runtime 与 `protocolVersion` | 句柄构造时按 `runtime` 选择实现 | 状态机与句柄实现解耦；当前只有 `dotnet-inprocess` 一种实现 |
 
-三项都要求状态机先存在，本稿不实现其中任何一项。
+三项都要求状态机先存在。第 1 项已于 2026-12-03 按 §11 审批接入 scope 生命周期；独立容器、资源清单与 runtime 字段仍未实现。
 
 ## 10. 分步落地计划
 
@@ -202,7 +207,8 @@ PR1 的幂等单测只验证抽象回调与迁移规则，不能证明真实 ALC
 用户确认（2026-12-03 已批准）：
 
 1. PR2 触及 `plugin-system-design.md` §9 冻结面（`StartupPluginRuntime` 等）：批准解冻实施，仅限内部重构，公共 API 与 `IPluginCatalog` 语义不变；
-2. PR2 在 `FrameworkHostedLifecycleService` 增加内部启动阶段结果记录（`FrameworkStartupResult`，不改公共 API、不新增公共类型）：接受。
+2. PR2 在 `FrameworkHostedLifecycleService` 增加内部启动阶段结果记录（`FrameworkStartupResult`，不改公共 API、不新增公共类型）：接受；
+3. 接入插件级 ServiceProvider scope（演进项 1 的 scope 部分）：批准；`Disposed` 语义扩展为「插件 scope 已释放」，仅为内部实现，公共 API 与 `IPluginCatalog` 语义不变；服务注册仍留在宿主根容器，容器级隔离不在本阶段范围。
 
 ## 12. 修订记录
 
@@ -223,3 +229,4 @@ PR1 的幂等单测只验证抽象回调与迁移规则，不能证明真实 ALC
 | 三轮 H1 | 单句柄/单运行时卸载异常中断其余清理，已清理结果被缓存为永久失败 | §5（聚合语义沿用失败表）、`StartupPluginRuntime`/`StartupPluginState` 循环内聚合、§8 聚合用例 |
 | 三轮 M1 | `Failed` 在回滚前发布，日志异常可致「未回滚却标记 `Faulted`」 | `FrameworkHostedLifecycleService` 先隔离日志与回滚再记录阶段、§6 |
 | 三轮 M2 | 清理回调重入 `Dispose` 会等待自身完成信号而自锁 | §5 清理回调重入规则、`PluginAwareHost` 重入标记、§8 同步/异步重入用例 |
+| 插件 scope | 演进项 1 未接入，`Disposed` 语义未覆盖插件 scope | §9 挂载点、§11 用户确认 3、`PluginAwareHost`/`StartupPluginLoadHandle` scope 创建与先序释放、§8 新增 scope 用例 |
