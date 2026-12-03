@@ -90,7 +90,7 @@
 - 每个插件拥有独立 `ServiceProvider`（根 scope），插件实例、单例与模块生命周期都由该容器持有。
 - 插件模块不再注册进宿主根容器；宿主侧只保留插件句柄、状态与贡献快照。
 - 卸载顺序固定为：停止接受新工作 → 释放插件 scope → 清理宿主侧引用 → `AssemblyLoadContext.Unload()` → 用诊断确认可收集。
-- 前置依赖：运行时插件生命周期状态机。不能只把现有 `StartupPluginRuntime.Dispose()` 包装成热卸载；状态的完整设计见 [`plugin-system-design.md`](plugin-system-design.md) 第 6 节。
+- 前置依赖：运行时插件生命周期状态机。不能只把现有 `StartupPluginRuntime.Dispose()` 包装成热卸载；目标生命周期见 [`plugin-system-design.md`](plugin-system-design.md) 第 6 节，Phase 1 状态机设计稿见 [`plugin-lifecycle-state-machine.md`](plugin-lifecycle-state-machine.md)（待评审）。
 
 ### 2. 资源装载：`IResourceProvider` 与资源清单
 
@@ -153,7 +153,7 @@
 
 ### 现在就做的三件事
 
-1. 增加架构测试：扫描 A 层程序集的引用与源码，禁止上述 UI 命名空间和程序集依赖。
+1. 增加架构测试（已落地）：`tests/Axinyp.AppFramework.Tests/ArchitectureBoundaryTests.cs` 与 `tests/WhiteBoard.Client.Tests/ArchitectureBoundaryTests.cs` 断言 A 层程序集不引用 PresentationFramework/WindowsBase/Avalonia/MAUI 及 Shell 适配器。
 2. 新代码按上表归位；核心逻辑（协调器、保存协议、DTO）不进 `Hosting.Wpf`。
 3. 非 WPF Shell 只记入预留，不提前实现；出现第二个真实消费者时再执行契约迁移和 Shell 适配器。
 
