@@ -7,5 +7,7 @@ TestResults/
 *.nupkg
 *.snupkg
 .ace-tool/
-.claude/worktrees/
+.claude/
+.ccg/
+.context/
 cwconfig.json
