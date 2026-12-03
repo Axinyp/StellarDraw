@@ -14,7 +14,7 @@ Generic Host 的非 WPF 默认实现：Build 前模块收集与拓扑排序、�
 - `Settings/JsonSettingsStore.cs`：带键名敏感段拒绝、临时文件原子替换、损坏文件隔离和 I/O 降级的偏好存储。
 
 ## 对外接口
-主要通过 `Axinyp.AppFramework.Abstractions` 暴露 `IModule`、`IApplicationLifetime`、`IPluginCatalog`、`ISettingsStore` 和扩展方法；实现层不应成为插件默认共享边界。
+主要通过 `Axinyp.AppFramework.Abstractions` 暴露 `IModule`、`IApplicationLifetime`、`IPluginCatalog`、`IPluginResourceCatalog`（插件资源 key 入口）、`ISettingsStore` 和扩展方法；实现层不应成为插件默认共享边界。
 
 ## 依赖与配置
 目标 `net10.0`；引用 Abstractions、`Microsoft.Extensions.Hosting` 和 `CommunityToolkit.Mvvm`。全局规则启用 nullable、隐式 using、文档生成、警告视为错误和确定性构建。插件目录、共享程序集和设置路径由 `PluginDiscoveryOptions`、`SettingsStoreOptions` 等配置提供。

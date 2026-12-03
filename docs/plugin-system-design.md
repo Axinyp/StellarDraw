@@ -27,7 +27,7 @@
 6. 将模块回灌到宿主的 Build 前模块装配流程；
 7. Host Dispose 时反向释放插件句柄并调用 `AssemblyLoadContext.Unload()`。
 
-当前公共 `PluginManifest` 只有 `Id`、`Version`、`EntryAssembly` 和插件 ID 字符串列表 `Dependencies`。当前 `StartupPluginLoadContext` 会共享 Abstractions 以及显式配置的 Microsoft/宿主契约程序集；实现包不应作为默认共享边界。
+当前公共 `PluginManifest` 包含 `Id`、`Version`、`EntryAssembly`、插件 ID 字符串列表 `Dependencies`，以及逻辑 key → 插件目录内相对路径的 `Resources` 清单。`Resources` 在发现阶段校验（空 key/路径、完全重名与大小写重复 key、绝对路径、`..` 越界、文件不存在、路径经过符号链接/目录联接都拒绝整个插件），运行时只经 `IResourceProvider` 取值。当前 `StartupPluginLoadContext` 会共享 Abstractions 以及显式配置的 Microsoft/宿主契约程序集；实现包不应作为默认共享边界。
 
 当前运行时不保存“可重新加载”的插件状态机，也没有对真实 DLL fixture、程序集解析、ALC 弱引用回收或 WPF 引用链清理建立完整验收。因此，当前测试通过只能证明启动期发现和安全跳过失败插件，不代表插件可以运行时卸载。
 
@@ -90,6 +90,10 @@
       "versionRange": ">=1.0.0 <2.0.0"
     }
   ],
+  "resources": {
+    "icons.logo": "assets/logo.png",
+    "strings.main": "assets/strings.json"
+  },
   "hostApi": {
     "versionRange": ">=1.0.0 <2.0.0"
   },
@@ -111,6 +115,7 @@
 - `version` 和依赖 `versionRange` 使用明确的 SemVer 语义，禁止将任意字符串比较当作版本排序；
 - `entryAssembly` 只能是插件目录内的相对 managed assembly 文件名，禁止绝对路径、`..` 越界和隐式搜索；
 - `dependencies` 使用对象表达版本范围，而不再只表达插件 ID；依赖解析必须同时验证 ID 和范围；
+- `resources` 是逻辑 key 到插件目录内相对路径的映射；key 在清单内不区分大小写且必须唯一（完全重名的重复 JSON 属性也拒绝），路径禁止绝对形式与 `..`、禁止经过符号链接/目录联接，解析后必须仍在插件目录内且文件存在、归属可验证，否则整个插件按 `ManifestInvalid` 拒绝；宿主只经 `IResourceProvider`/`IPluginResourceCatalog` 取值，不接受直接拼接路径；校验只覆盖装载时刻，之后的文件系统变更不重新验证；
 - `hostApi.versionRange` 表示插件所需的宿主公共 API 兼容范围，只针对稳定 Abstractions 契约，不代表实现包 ABI 或 WPF 内部类型稳定；
 - `metadata` 中的 source、build、integrity 均为可选部署卫生信息，不授予插件更高权限，也不等于 sandbox 或代码签名验证；
 - 完整性校验和 allowlist 只用于受信任部署的来源、版本和文件一致性检查，不能宣称可以阻止恶意代码执行。

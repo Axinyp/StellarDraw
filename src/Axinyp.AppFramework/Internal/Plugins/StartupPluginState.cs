@@ -62,6 +62,8 @@ internal sealed class StartupPluginState : IDisposable
 
     public IPluginCatalog CreateCatalog() => new PluginCatalog(_plugins, _failures);
 
+    public IPluginResourceCatalog CreateResourceCatalog() => new PluginResourceCatalog(_acceptedHandles);
+
     public void LogFailures(ILogger logger)
     {
         try

@@ -9,7 +9,12 @@ namespace Axinyp.AppFramework.Internal.Plugins;
 /// <summary>启动期插件发现器：先验证清单和依赖，再隔离加载每个插件程序集。</summary>
 internal static class StartupPluginDiscoverer
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        // 完全同名的重复属性在字典里会被静默覆盖；资源 key 唯一性要求必须让这种清单显式失败。
+        AllowDuplicateProperties = false,
+    };
 
     public static (PluginCatalog Catalog, StartupPluginRuntime Runtime, IReadOnlyList<StartupPluginDiagnostic> Diagnostics)
         Discover(PluginDiscoveryOptions options)
@@ -93,18 +98,163 @@ internal static class StartupPluginDiscoverer
             var root = Path.GetFullPath(directory) + Path.DirectorySeparatorChar;
             if (!assemblyPath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
                 return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid, "EntryAssembly 越出了插件目录。", manifest.Id, manifest.EntryAssembly);
-            if (manifest.Dependencies.Any(string.IsNullOrWhiteSpace) || manifest.Dependencies.Contains(manifest.Id, StringComparer.OrdinalIgnoreCase))
+            if (manifest.Dependencies is null || manifest.Dependencies.Any(string.IsNullOrWhiteSpace)
+                || manifest.Dependencies.Contains(manifest.Id, StringComparer.OrdinalIgnoreCase))
                 return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid, "Dependencies 包含空值或自依赖。", manifest.Id, manifest.EntryAssembly);
 
-            return new Candidate(directory, assemblyPath, manifest, null);
+            if (!TryReadResources(directory, manifest, out var resources, out var resourceError))
+                return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid, resourceError!, manifest.Id, manifest.EntryAssembly);
+
+            return new Candidate(directory, assemblyPath, manifest, null, resources);
         }
         catch (JsonException exception)
         {
             var failure = CreateFailure(directory, null, PluginLoadFailureKind.ManifestInvalid,
                 "plugin.json 格式无效。", exception: exception);
             diagnostics.Add(new StartupPluginDiagnostic(failure, exception));
-            return new Candidate(directory, "", null, failure);
+            return new Candidate(directory, "", null, failure,
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
         }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            // 合法 JSON 里仍可能带非法路径字符；只拒绝该插件，不能让异常中断其余插件的发现。
+            var failure = CreateFailure(directory, null, PluginLoadFailureKind.ManifestInvalid,
+                "plugin.json 包含非法的文件路径。", exception: exception);
+            diagnostics.Add(new StartupPluginDiagnostic(failure, exception));
+            return new Candidate(directory, "", null, failure,
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+        }
+    }
+
+    private static bool TryReadResources(
+        string directory,
+        PluginManifest manifest,
+        out IReadOnlyDictionary<string, string> resources,
+        out string? error)
+    {
+        var resolved = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        resources = resolved;
+        error = null;
+        // JSON 显式 null 会绕过属性初始值：按「未声明」处理，避免发现流程抛出非 JsonException。
+        if (manifest.Resources is null || manifest.Resources.Count == 0) return true;
+
+        var root = Path.GetFullPath(directory) + Path.DirectorySeparatorChar;
+        foreach (var (key, relativePath) in manifest.Resources)
+        {
+            if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(relativePath))
+            {
+                error = "Resources 包含空 key 或空路径。";
+                return false;
+            }
+
+            if (resolved.ContainsKey(key))
+            {
+                error = $"Resources 的 key '{key}' 重复（不区分大小写）。";
+                return false;
+            }
+
+            if (!TryResolveResource(directory, root, key, relativePath, out var path, out error))
+                return false;
+
+            resolved[key] = path;
+        }
+
+        return true;
+    }
+
+    private static bool TryResolveResource(
+        string directory,
+        string root,
+        string key,
+        string relativePath,
+        out string path,
+        out string? error)
+    {
+        error = null;
+        if (Path.IsPathRooted(relativePath) || relativePath.Contains(".."))
+        {
+            path = string.Empty;
+            error = $"Resources 的路径 '{key}' 必须位于插件目录内。";
+            return false;
+        }
+
+        if (!TryResolveResourcePath(directory, relativePath, out path))
+        {
+            error = $"Resources 的路径 '{key}' 无效。";
+            return false;
+        }
+
+        if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+        {
+            error = $"Resources 的路径 '{key}' 越出了插件目录。";
+            return false;
+        }
+
+        if (!File.Exists(path))
+        {
+            error = $"Resources 声明的资源文件 '{key}' 不存在。";
+            return false;
+        }
+
+        switch (VerifyNoReparsePoint(directory, path))
+        {
+            // 词法路径在目录内不代表物理归属：符号链接或目录联接可能把读取引到目录外。
+            case PathVerification.ReparsePoint:
+                error = $"Resources 的路径 '{key}' 不能经过符号链接或目录联接。";
+                return false;
+            // 「无法验证」不能当作「验证通过」：按清单非法拒绝，避免把不确定的归属交给运行时。
+            case PathVerification.Unverifiable:
+                error = $"Resources 的路径 '{key}' 无法验证归属。";
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryResolveResourcePath(string directory, string relativePath, out string path)
+    {
+        try
+        {
+            path = Path.GetFullPath(Path.Combine(directory, relativePath));
+            return true;
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            path = string.Empty;
+            return false;
+        }
+    }
+
+    private enum PathVerification
+    {
+        Clear,
+        ReparsePoint,
+        Unverifiable,
+    }
+
+    private static PathVerification VerifyNoReparsePoint(string directory, string path)
+    {
+        var relative = Path.GetRelativePath(directory, path);
+        var current = directory;
+        foreach (var segment in relative.Split(
+                     [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                     StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            try
+            {
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                    return PathVerification.ReparsePoint;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                                                  or System.Security.SecurityException)
+            {
+                // 校验期间被删除或属性不可读：结论不可信，交由调用方拒绝该插件而非静默放行。
+                return PathVerification.Unverifiable;
+            }
+        }
+
+        return PathVerification.Clear;
     }
 
     private static void RemoveDuplicateIds(List<Candidate> candidates, List<PluginLoadFailure> failures)
@@ -203,8 +353,11 @@ internal static class StartupPluginDiscoverer
 
             var descriptor = new PluginDescriptor(candidate.Manifest!.Id, candidate.Manifest.Version, candidate.Directory,
                 candidate.Manifest.EntryAssembly, candidate.Manifest.Dependencies, modules.Select(module => module.GetType().FullName ?? module.GetType().Name).ToList());
-            return new StartupPluginLoadHandle(descriptor, context, modules,
+            var handle = new StartupPluginLoadHandle(descriptor, context, modules,
                 new PluginLifecycleStateMachine(candidate.Manifest.Id));
+            if (candidate.Resources.Count > 0)
+                handle.AttachResourceProvider(new PluginResourceProvider(candidate.Resources, handle));
+            return handle;
         }
         catch { context.Unload(); throw; }
     }
@@ -235,7 +388,12 @@ internal static class StartupPluginDiscoverer
     private sealed class PluginModuleActivationException(string message, Exception inner)
         : InvalidOperationException(message, inner);
 
-    private sealed record Candidate(string Directory, string AssemblyPath, PluginManifest? Manifest, PluginLoadFailure? Failure)
+    private sealed record Candidate(
+        string Directory,
+        string AssemblyPath,
+        PluginManifest? Manifest,
+        PluginLoadFailure? Failure,
+        IReadOnlyDictionary<string, string> Resources)
     {
         public static Candidate Fail(
             string directory,
@@ -243,6 +401,7 @@ internal static class StartupPluginDiscoverer
             string message,
             string? id = null,
             string? entryAssembly = null)
-            => new(directory, "", null, CreateFailure(directory, id, kind, message, entryAssembly));
+            => new(directory, "", null, CreateFailure(directory, id, kind, message, entryAssembly),
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
     }
 }

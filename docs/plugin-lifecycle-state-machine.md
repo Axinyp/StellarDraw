@@ -181,17 +181,17 @@ PR1 的幂等单测只验证抽象回调与迁移规则，不能证明真实 ALC
 | 演进项 | 挂载位置 | 约束 |
 | --- | --- | --- |
 | 1. 插件级 ServiceProvider | 已接入：宿主构建后为每个被接受句柄创建独立 scope；清理时先释放 scope，再进入 `Disposed` | 插件 scope 不注册进宿主根容器；`Disposed` 语义已扩展为「插件 scope 已释放」；服务注册仍在宿主根容器，容器级隔离未实现 |
-| 2. `IResourceProvider` 与资源清单 | `Loaded` 阶段按清单准备资源；`Unloaded` 前释放流 | 资源访问与插件生命周期绑定，宿主不直读插件目录 |
+| 2. `IResourceProvider` 与资源清单 | 已接入（启动期）：发现阶段按 `resources` 清单校验并绑定句柄；句柄清理开始后拒绝新访问 | 资源入口与插件生命周期绑定，宿主不直读插件目录；入口不持有长驻流，Process IPC 未实现 |
 | 3. runtime 与 `protocolVersion` | 句柄构造时按 `runtime` 选择实现 | 状态机与句柄实现解耦；当前只有 `dotnet-inprocess` 一种实现 |
 
-三项都要求状态机先存在。第 1 项已于 2026-12-03 按 §11 审批接入 scope 生命周期；独立容器、资源清单与 runtime 字段仍未实现。
+三项都要求状态机先存在。第 1 项已于 2026-12-03 按 §11 审批接入 scope 生命周期，第 2 项的启动期内进程资源清单同批接入（`IPluginResourceCatalog`/`IResourceProvider`）；独立容器、Process IPC 与 runtime 字段仍未实现。
 
 ## 10. 分步落地计划
 
 1. **PR 1**：新增 internal 状态机类型、迁移与幂等单测、`InternalsVisibleTo("Axinyp.AppFramework.Tests")`。纯新增不接线，行为零变化；生产代码暂不可达，属有意暂存。
 2. **PR 2**：接入 `PluginAwareHost`（单一清理所有者、Host 先于插件资源的顺序保证、清理结果广播）、`StartupPluginLoadHandle`、`StartupPluginRuntime`、`StartupPluginState`（被接受句柄筛选）、`BuildModularHost`（Host 所有权交接前的清理），并在 `FrameworkHostedLifecycleService` 记录**内部**启动阶段结果供 `Faulted` 归因（不新增公共 API）；补集成测试，含真实 `PluginAwareHost` 并发清理验收。此 PR 触及 `plugin-system-design.md` §9 冻结面，实施前需单独批准。
 3. **PR 3**：新增 `PluginRuntimeEventIds`（含稳定性测试）与日志，更新 `docs/plugin-system-design.md` §6；「已实现」标注只覆盖 Phase 1 子集，不得把完整热卸载事务标为已实现。
-4. **后续**：按 §9 顺序接入插件 scope、资源清单与 runtime 字段。
+4. **后续**：按 §9 顺序接入插件 scope（已完成）、资源清单（启动期已完成）与 runtime 字段。
 
 每一阶段都保持现有公共 API 与 `IPluginCatalog` 行为不变，且以现有启动期插件测试全绿为回归门槛。
 

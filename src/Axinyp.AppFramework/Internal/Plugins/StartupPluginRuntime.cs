@@ -42,12 +42,26 @@ internal class StartupPluginLoadHandle(
     private IServiceScope? _pluginScope;
     private Exception? _scopeReleaseFailure;
     private ILogger? _logger;
+    private IResourceProvider? _resources;
+    private int _resourcesAccessible = 1;
 
     public PluginDescriptor Descriptor { get; } = descriptor;
 
     public PluginLifecycleStateMachine Lifecycle { get; } = lifecycle;
 
     public IReadOnlyList<IModule> Modules => _modules ?? [];
+
+    /// <summary>
+    /// 发现阶段按清单构建的资源入口；清单未声明资源时为 null。
+    /// 入口本身不持有长驻流，清理开始后只拒绝新的访问。
+    /// </summary>
+    internal IResourceProvider? ResourceProvider => Volatile.Read(ref _resources);
+
+    /// <summary>句柄开始清理后为 false，资源目录据此停止对外提供入口。</summary>
+    internal bool ResourcesAccessible => Volatile.Read(ref _resourcesAccessible) != 0;
+
+    internal void AttachResourceProvider(IResourceProvider resources)
+        => Volatile.Write(ref _resources, resources);
 
     /// <summary>
     /// 插件专属 scope 的服务入口；scope 未创建或已释放时为 null。
@@ -104,6 +118,9 @@ internal class StartupPluginLoadHandle(
 
     public void Dispose(PluginCleanupOutcome outcome)
     {
+        // 清理一旦开始就不再提供新的资源访问；调用方已打开的流由其自行释放。
+        Interlocked.Exchange(ref _resourcesAccessible, 0);
+
         // scope 必须先于 Disposed 阶段释放；失败升级为 Failed 但继续卸载 ALC。
         var scopeFailure = ReleasePluginScope();
         // 装配回滚阶段已释放并记录过的失败：不重复上抛，只让 Disposed 结果保持 Failed。

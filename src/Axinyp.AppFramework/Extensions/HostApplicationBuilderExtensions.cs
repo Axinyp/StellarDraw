@@ -87,7 +87,10 @@ public static class HostApplicationBuilderExtensions
             GetOrCreateStagingMarker(builder.Services).Materialized = true;
 
             if (hasPluginState)
+            {
                 builder.Services.Replace(ServiceDescriptor.Singleton<IPluginCatalog>(pluginState!.CreateCatalog()));
+                builder.Services.Replace(ServiceDescriptor.Singleton<IPluginResourceCatalog>(pluginState.CreateResourceCatalog()));
+            }
 
             host = builder.Build();
 
