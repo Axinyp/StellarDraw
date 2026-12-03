@@ -50,9 +50,12 @@
 | `Unloaded` | `AssemblyLoadContext.Unload()` 已调用，句柄不再对外暴露模块 |
 | `Faulted` | **非终结的失败阶段**：**仅当框架启动阶段结果可归因为失败**（`FrameworkHostedLifecycleService` 的 `Initialize/StartupTask/Start` 失败并完成回滚）时标记；`Current` 仍可继续迁移到 `Disposed -> Unloaded` |
 
-失败事实不依赖 `Current` 长期停留在 `Faulted`：每个句柄另存启动结果（`Succeeded`/`Failed(阶段, 异常类型)`/`HostStartFailed`），供诊断与测试读取。
+失败事实不依赖 `Current` 长期停留在 `Faulted`。每个句柄保存两组正交信息：
 
-`Faulted` 的触发范围限定为上述框架启动阶段失败。装配失败（`Build`/`ConfigureServices`）走 `Loaded -> Disposed -> Unloaded`；发现失败不产生句柄；**宿主级启动失败但无法归因到框架阶段**（例如其他 `IHostedService` 的 `StartAsync` 抛异常）只记 `HostStartFailed`，不得标记 `Faulted`，也不得据此声称模块已回滚。三者不可互相冒充。
+- **启动结果**（`StartupResult`）：`Pending` / `Succeeded` / `Failed(阶段, 异常类型)`，只描述框架启动阶段；
+- **宿主级失败归因**（`HostStartFailure`）：无法归因到框架阶段时记录的异常类型，可为空；记录它**不改变** `StartupResult`，也不改变生命周期阶段。
+
+`Faulted` 的触发范围限定为上述框架启动阶段失败。装配失败（`Build`/`ConfigureServices`）走 `Loaded -> Disposed -> Unloaded`；发现失败不产生句柄；**宿主级启动失败但无法归因到框架阶段**（例如其他 `IHostedService` 的 `StartAsync` 抛异常）只记录 `HostStartFailure`，不得标记 `Faulted`，也不得据此声称模块已回滚。三者不可互相冒充。
 
 未被接受参与宿主生命周期的句柄（跨次发现 ID 重复时的副本，见 `StartupPluginState.Add`）只允许 `Loaded -> Disposed -> Unloaded`，不得标记 `Active`/`Stopped`。
 
@@ -64,8 +67,8 @@
 | --- | --- | --- | --- | --- |
 | — | 入口程序集加载与模块创建成功 | `StartupPluginDiscoverer` | `Loaded` | 构造句柄时写入初始状态 |
 | `Loaded` | 已被接受且 `Host.StartAsync` 成功返回 | `PluginAwareHost` | `Active` | 只推进被接受的句柄；未接受句柄不得进入 |
-| `Loaded` | 框架启动阶段失败（`FrameworkHostedLifecycleService` 已回滚并上抛） | `PluginAwareHost` | `Faulted` | 依据内部启动阶段结果判定后再标记，不吞异常 |
-| `Loaded` / `Active` | `Host.StartAsync` 抛出但非框架阶段（如其他 `IHostedService`） | `PluginAwareHost` | 不变 | 记录 `HostStartFailed`；Host 内部会自行停止已启动服务，但包装器的 `StopAsync` 观察不到，**不伪造 `Stopped`/`Faulted`**；随后 Dispose 走清理路径 |
+| `Loaded` | 框架启动阶段失败（内部阶段结果为 `Failed`，`FrameworkHostedLifecycleService` 已回滚并上抛） | `PluginAwareHost` | `Faulted` | **先查询内部阶段结果再判定**；结果为 `Failed` 才标记，不吞异常 |
+| `Loaded` | `Host.StartAsync` 抛出但内部阶段结果不是 `Failed`（如其他 `IHostedService` 失败） | `PluginAwareHost` | 不变 | 记录 `HostStartFailure`；`StartupResult` 保持 `Pending`；Host 内部会自行停止已启动服务，但包装器的 `StopAsync` 观察不到，**不伪造 `Stopped`/`Faulted`**；随后 Dispose 走清理路径 |
 | `Active` | `Host.StopAsync` 进入 | `PluginAwareHost` | `StopRequested` | 与 `FrameworkHostedLifecycleService.StoppingAsync` 并行观察，不重复触发停止 |
 | `StopRequested` | 模块停止流程返回（成功或聚合异常） | `PluginAwareHost` | `Stopped` | 记录 `StoppedOutcome`；先标记再上抛聚合异常 |
 | `Active` | `Host.Dispose` / `DisposeAsync` 未经过 `StopAsync` | `PluginAwareHost` | `Disposed` | 现有路径：Dispose 不调用模块 `Stop`，**不得伪造 `Stopped`** |
@@ -99,12 +102,12 @@
 | 模块 `ConfigureServices` 失败导致 `Build` 失败 | `BuildModularHost` 兜底 `Dispose` 已装载句柄 | `Loaded -> Disposed -> Unloaded` |
 | `Build` 成功、取 `ILoggerFactory`/写失败日志抛异常 | 现实现只释放插件 ALC，未先释放已创建的 Host；PR2 必须先释放 Host 再释放插件资源 | `Loaded -> Disposed -> Unloaded`，且顺序受测 |
 | 模块 `Initialize` 失败 | 失败模块未加入回滚列表；宿主对已初始化模块反向 `Stop`，保留原始异常上抛 | 被接受句柄 `Faulted`，Dispose 后 `Unloaded` |
-| 其他 `IHostedService` 的 `StartAsync` 失败 | `FrameworkHostedLifecycleService` 无法归因；Host 内部停止已启动服务，包装器观察不到 Stop | 不标记 `Faulted`/`Stopped`，记 `HostStartFailed` |
-| 宿主/DI 释放抛异常 | `finally` 中仍释放插件资源；单一清理所有者广播结果 | `Disposed` + `CleanupOutcome=Failed`，原异常上抛 |
-| `StartupTask` 失败 | 回滚全部已初始化模块（含未执行 `Start` 的模块），保留原始异常 | 同上 |
-| 模块 `Start` 失败 | 回滚全部已初始化模块（含未 `Start` 者），保留原始异常 | 同上 |
-| 回滚过程中 `Stop` 失败 | 只记 warning，继续回滚，保留原始启动异常 | 同启动失败行 |
+| `StartupTask` 失败 | 回滚全部已初始化模块（含未执行 `Start` 的模块），保留原始异常 | 被接受句柄 `Faulted`（`StartupResult=Failed(StartupTask, 类型)`），Dispose 后 `Unloaded` |
+| 模块 `Start` 失败 | 回滚全部已初始化模块（含未 `Start` 者），保留原始异常 | 被接受句柄 `Faulted`（`StartupResult=Failed(Start, 类型)`），Dispose 后 `Unloaded` |
+| 回滚过程中 `Stop` 失败 | 只记 warning，继续回滚，保留原始启动异常 | 同 `Initialize` 失败行 |
+| 其他 `IHostedService` 的 `StartAsync` 失败 | 内部阶段结果不是 `Failed`；Host 内部停止已启动服务，包装器观察不到 Stop | 不标记 `Faulted`/`Stopped`，阶段保持 `Loaded`，`StartupResult` 保持 `Pending`，记 `HostStartFailure` |
 | 正常停止中模块 `StopAsync` 失败 | 记录后继续，结束聚合为 `AggregateException` 上抛 | 先 `Stopped(Failed)`，再 `Disposed`、`Unloaded` |
+| 宿主/DI 释放抛异常 | `finally` 中仍释放插件资源；单一清理所有者广播结果 | `Disposed` + `CleanupOutcome=Failed`，原异常上抛 |
 | `Unload()` 后仍有强引用 | 记录 `PluginResidualReference`，包含插件 ID 与句柄存活时长 | 保持 `Unloaded` |
 
 `Initialize`、`StartupTask`、`Start` 三类失败的回滚集合不同（失败模块自身是否在回滚列表、是否包含未 Start 模块），测试必须分别覆盖，不得合并为一个「模块启动失败」。
@@ -123,10 +126,12 @@
 | 1044 | `PluginStopped` | 模块停止流程返回（附 `StoppedOutcome`） |
 | 1045 | `PluginDisposed` | DI 释放与资源释放完成 |
 | 1046 | `PluginUnloaded` | `Unload()` 调用完成 |
-| 1047 | `PluginFaulted` | 启动阶段失败标记 |
+| 1047 | `PluginFaulted` | 框架启动阶段失败标记（不含宿主级失败） |
 | 1048 | `PluginResidualReference` | 卸载后弱引用仍存活 |
 
 1041–1048 已全仓核对无占用（现有区间：1000–1003、1010–1012、1020、1030–1032、1040、1051、1060–1061）。新增 `EventId` 稳定性测试：ID 与名称唯一、不重复定义、不与已有区间相交。
+
+宿主级启动失败（`HostStartFailure`）不是生命周期迁移，不单独占 `EventId`，只以诊断代码 `plugin.runtime.host-start-failed` 记录；如需独立事件，PR3 再评估。
 
 诊断代码沿用 `plugin.runtime.<event>` 命名，与 `plugin.discovery.<kind>` 保持同一风格。状态机输出不得包含插件内部对象、路径以外的业务数据或异常 `ToString()`。
 
@@ -140,6 +145,7 @@
 | 状态单测 | 重复 `Dispose` / `Unload` | 卸载回调只执行一次 |
 | 状态单测 | 并发 `Dispose` 与 `Unload` | 无重复卸载、无状态回退，且各调用都在清理完成后返回 |
 | 状态单测 | 抽象动作幂等与诊断代码 | 迁移集合、失败阶段、`StoppedOutcome` 正确 |
+| 状态单测 | 宿主级启动失败与启动结果正交 | 阶段不变、`StartupResult` 保持 `Pending`/`Succeeded`，`HostStartFailure` 单独记录 |
 | 集成 | 正常启动后关闭宿主 | 状态依次 `Active`、`Stopped`、`Unloaded`；断言 **DI 释放完成先于 `Unload`** |
 | 集成 | 构建成功但从未启动 | `Loaded -> Disposed -> Unloaded` |
 | 集成 | 重复 ID 副本句柄 | 接受者走 `Active -> Stopped -> Unloaded`；副本只走 `Loaded -> Disposed -> Unloaded` |
@@ -150,7 +156,7 @@
 | 集成 | 正常停止多模块失败 | 聚合异常上抛，卸载不受阻，`Stopped(Failed)` |
 | 集成 | `BuildModularHost` 装配失败 | 已装载句柄直接 `Unloaded` |
 | 集成 | `Build` 成功但失败日志写入抛异常（PR2） | 先释放 Host 再卸载 ALC |
-| 集成 | 其他 `IHostedService` 的 `StartAsync` 失败（PR2） | 不标记 `Faulted`，记 `HostStartFailed`，Dispose 后 `Unloaded` |
+| 集成 | 其他 `IHostedService` 的 `StartAsync` 失败（PR2） | 不标记 `Faulted`/`Stopped`，`StartupResult` 保持 `Pending`，记 `HostStartFailure`，Dispose 后 `Unloaded` |
 | 集成 | 宿主释放抛异常（PR2） | 插件资源仍释放、`CleanupOutcome=Failed`、原异常上抛 |
 | 集成 | 真实 `PluginAwareHost` 并发 `Dispose`/`DisposeAsync`（PR2，用屏障暂停释放过程） | 释放完成前不得 `Unload`，所有调用不得提前返回，卸载仅一次 |
 | 回归 | 现有插件发现与目录去重测试 | 全部保持通过，`IPluginCatalog` 语义不变 |
@@ -182,7 +188,7 @@ PR1 的幂等单测只验证抽象回调与迁移规则，不能证明真实 ALC
 
 评审结论（已按 2026-12-03 codex 审查确定）：
 
-1. **`Faulted` 不作为独立终态**：保留为非终结失败阶段，失败事实另存启动结果字段；范围限定为 `Initialize/StartupTask/Start` 失败，装配失败与发现失败不经过它。
+1. **`Faulted` 不作为独立终态**：保留为非终结失败阶段；框架阶段失败记入 `StartupResult`，宿主级失败另记 `HostStartFailure`（不改变阶段与 `StartupResult`）；范围限定为 `Initialize/StartupTask/Start` 失败，装配失败与发现失败不经过它。
 2. **`Stopped` 判定**：以「框架停止尝试流程已结束」为准，携带 `Completed`/`Failed` 结果；不要求每个模块成功，也不代表后台工作已退出。
 3. **EventId 1041–1048**：同意；已全仓核对无冲突，新增唯一性与区间测试。
 4. **`InternalsVisibleTo`**：接受，放 PR1 与状态机同批引入；仅授予测试程序集，不新增公共 API。
@@ -207,3 +213,4 @@ PR1 的幂等单测只验证抽象回调与迁移规则，不能证明真实 ALC
 | 二轮 H1 | 任意 `Host.StartAsync` 异常被映射为 `Faulted`，使限定范围失效 | §3 启动结果与范围、§4 两条迁移、§6、§8、§10 PR2 |
 | 二轮 M2 | DI 释放抛异常时 `Disposed` 成功语义与卸载路径未闭合 | §3 `Disposed`、§5 清理失败不阻断卸载、§6、§8 |
 | 二轮 M3 | 缺少真实 `PluginAwareHost` 并发清理验收 | §8 并发集成测试、§10 PR2 |
+| 二轮 H1 复核 | 启动结果混入 `HostStartFailed`，与实现字段不一致；§4 将 `Active` 列为 `Host.StartAsync` 抛出源（不可达）；§6 两处「同上」指向错误行 | §3 两组正交信息、§4 迁移源改为 `Loaded` 并明确判定依据、§6 重排、§7 事件边界、§8 正交用例 |
