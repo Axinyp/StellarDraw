@@ -1,23 +1,55 @@
 using System.Runtime.ExceptionServices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Axinyp.AppFramework.Internal.Plugins;
 
 /// <summary>包装 Generic Host：观察启停并保证「先释放 DI、后卸载插件 ALC」且清理只执行一次。</summary>
-internal sealed class PluginAwareHost(IHost host, StartupPluginState pluginState) : IHost, IAsyncDisposable
+internal sealed class PluginAwareHost : IHost, IAsyncDisposable
 {
     private const int CleanupNotStarted = 0;
     private const int CleanupRunning = 1;
     private const int CleanupCompleted = 2;
 
-    private IHost? _host = host;
+    private readonly StartupPluginState _pluginState;
+    private readonly ILogger _logger;
+    private IHost? _host;
     private int _cleanupState;
     private TaskCompletionSource<Exception?>? _cleanupCompletion;
 
     // 清理执行期间置位：DI 释放回调若重入本包装器的 Dispose/DisposeAsync，
     // 必须立即返回而不能等待「自己」的完成信号，否则停止流程自锁。
     private readonly AsyncLocal<bool> _cleanupReentry = new();
+
+    public PluginAwareHost(IHost host, StartupPluginState pluginState)
+    {
+        _host = host;
+        _pluginState = pluginState;
+        _logger = CreateRuntimeLogger(host);
+
+        // 发现阶段无日志实例；句柄创建完成后的 Loaded 事件统一在宿主构建完成后补记。
+        foreach (var handle in pluginState.AllHandles)
+        {
+            handle.AttachLogger(_logger);
+            PluginRuntimeLog.Loaded(_logger, handle.Descriptor);
+        }
+    }
+
+    private static ILogger CreateRuntimeLogger(IHost host)
+    {
+        try
+        {
+            return host.Services.GetService<ILoggerFactory>()?
+                .CreateLogger("Axinyp.AppFramework.PluginRuntime") ?? NullLogger.Instance;
+        }
+        catch
+        {
+            // logger 解析或创建失败不得改变宿主构建结果。
+            return NullLogger.Instance;
+        }
+    }
 
     public IServiceProvider Services
         => (_host ?? throw new ObjectDisposedException(nameof(PluginAwareHost))).Services;
@@ -53,7 +85,7 @@ internal sealed class PluginAwareHost(IHost host, StartupPluginState pluginState
             try { current?.Dispose(); }
             catch (Exception exception) { failures.Add(exception); }
 
-            try { pluginState.Dispose(OutcomeFor(failures)); }
+            try { _pluginState.Dispose(OutcomeFor(failures)); }
             catch (Exception exception) { failures.Add(exception); }
         }
         finally
@@ -94,7 +126,7 @@ internal sealed class PluginAwareHost(IHost host, StartupPluginState pluginState
             }
             catch (Exception exception) { failures.Add(exception); }
 
-            try { pluginState.Dispose(OutcomeFor(failures)); }
+            try { _pluginState.Dispose(OutcomeFor(failures)); }
             catch (Exception exception) { failures.Add(exception); }
         }
         finally
@@ -117,8 +149,11 @@ internal sealed class PluginAwareHost(IHost host, StartupPluginState pluginState
             throw;
         }
 
-        foreach (var handle in pluginState.AcceptedHandles)
+        foreach (var handle in _pluginState.AcceptedHandles)
+        {
             handle.Lifecycle.MarkActive();
+            PluginRuntimeLog.Activated(_logger, handle.Descriptor);
+        }
     }
 
     private void MarkStartFailure(IHost current, Exception exception)
@@ -127,23 +162,30 @@ internal sealed class PluginAwareHost(IHost host, StartupPluginState pluginState
         try { result = current.Services.GetService<FrameworkStartupResult>(); }
         catch { /* 归因失败不得覆盖原始启动异常 */ }
 
-        foreach (var handle in pluginState.AcceptedHandles)
+        var exceptionType = exception.GetType().FullName ?? exception.GetType().Name;
+        foreach (var handle in _pluginState.AcceptedHandles)
         {
             if (result is { Failed: true } failed)
-                handle.Lifecycle.MarkFrameworkStartupFailed(
-                    failed.Stage ?? "Unknown",
-                    failed.ExceptionType ?? exception.GetType().Name);
+            {
+                var stage = failed.Stage ?? "Unknown";
+                handle.Lifecycle.MarkFrameworkStartupFailed(stage, failed.ExceptionType ?? exception.GetType().Name);
+                PluginRuntimeLog.Faulted(_logger, handle.Descriptor, stage, failed.ExceptionType ?? exception.GetType().Name);
+            }
             else
-                handle.Lifecycle.MarkHostStartupFailed(exception.GetType().FullName ?? exception.GetType().Name);
+            {
+                handle.Lifecycle.MarkHostStartupFailed(exceptionType);
+                PluginRuntimeLog.HostStartFailed(_logger, handle.Descriptor, exceptionType);
+            }
         }
     }
 
     private async Task StopCoreAsync(IHost current, CancellationToken cancellationToken)
     {
-        foreach (var handle in pluginState.AcceptedHandles)
+        foreach (var handle in _pluginState.AcceptedHandles)
         {
-            if (handle.Lifecycle.Phase == PluginLifecyclePhase.Active)
-                handle.Lifecycle.MarkStopRequested();
+            if (handle.Lifecycle.Phase != PluginLifecyclePhase.Active) continue;
+            handle.Lifecycle.MarkStopRequested();
+            PluginRuntimeLog.StopRequested(_logger, handle.Descriptor);
         }
 
         try
@@ -160,10 +202,11 @@ internal sealed class PluginAwareHost(IHost host, StartupPluginState pluginState
 
     private void MarkStopped(PluginStopOutcome outcome)
     {
-        foreach (var handle in pluginState.AcceptedHandles)
+        foreach (var handle in _pluginState.AcceptedHandles)
         {
-            if (handle.Lifecycle.Phase == PluginLifecyclePhase.StopRequested)
-                handle.Lifecycle.MarkStopped(outcome);
+            if (handle.Lifecycle.Phase != PluginLifecyclePhase.StopRequested) continue;
+            handle.Lifecycle.MarkStopped(outcome);
+            PluginRuntimeLog.Stopped(_logger, handle.Descriptor, outcome);
         }
     }
 

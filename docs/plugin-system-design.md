@@ -151,6 +151,8 @@ managed 与 native 解析必须分开处理：
 
 ## 6. Future runtime lifecycle
 
+> **Phase 1 已实现子集（2026-12-03）**：启动期插件的 `Loaded -> Active -> StopRequested -> Stopped -> Disposed -> Unloaded`（失败时为 `Faulted`）以及对应运行时日志事件 1041–1047 已落地，见 `docs/plugin-lifecycle-state-machine.md`。下方完整热卸载事务——视图/命令/导航 detach、插件 scoped provider、`PluginResidualReference`（1048）受控 GC 验证、运行期插件 API——**尚未实现**，不得标注为已实现。
+
 运行时扩展只能在单独的 runtime plugin API、状态机和 catalog snapshot 机制批准后实现。目标生命周期如下：
 
 ```text

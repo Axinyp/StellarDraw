@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Axinyp.AppFramework.Abstractions.Modules;
 using Axinyp.AppFramework.Abstractions.Plugins;
 
@@ -36,6 +37,7 @@ internal class StartupPluginLoadHandle(
 {
     private StartupPluginLoadContext? _loadContext = loadContext;
     private IReadOnlyList<IModule>? _modules = modules;
+    private ILogger? _logger;
 
     public PluginDescriptor Descriptor { get; } = descriptor;
 
@@ -43,16 +45,23 @@ internal class StartupPluginLoadHandle(
 
     public IReadOnlyList<IModule> Modules => _modules ?? [];
 
+    /// <summary>
+    /// 发现阶段没有日志实例，宿主构建完成后由包装器补挂，供清理事件使用。
+    /// </summary>
+    internal void AttachLogger(ILogger logger) => Volatile.Write(ref _logger, logger);
+
     public void Dispose() => Dispose(PluginCleanupOutcome.Success);
 
     public void Dispose(PluginCleanupOutcome outcome)
     {
         if (!Lifecycle.TryMarkDisposed(outcome)) return;
+        PluginRuntimeLog.Disposed(Volatile.Read(ref _logger), Descriptor, outcome);
 
         _modules = null;
         var context = Interlocked.Exchange(ref _loadContext, null);
         if (context is not null) ReleasePluginResources(context);
-        Lifecycle.TryMarkUnloaded();
+        if (Lifecycle.TryMarkUnloaded())
+            PluginRuntimeLog.Unloaded(Volatile.Read(ref _logger), Descriptor);
     }
 
     /// <summary>测试可覆写以模拟卸载失败；生产实现始终调用 <see cref="System.Runtime.Loader.AssemblyLoadContext.Unload"/>。</summary>

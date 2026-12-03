@@ -1,6 +1,7 @@
 using Axinyp.AppFramework.Internal;
 using Axinyp.AppFramework.Internal.Plugins;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Axinyp.AppFramework.Tests;
 
@@ -37,6 +38,93 @@ public sealed class PluginRuntimeLifecycleTests : IDisposable
         Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
         Assert.Equal(PluginCleanupOutcome.Success, handle.Lifecycle.CleanupOutcome);
         Assert.Throws<ObjectDisposedException>(() => host.Services);
+    }
+
+    [Fact]
+    public async Task StartStopDispose_LogsRuntimeEventsInLifecycleOrder()
+    {
+        var (builder, _) = CreateBuilderWithPlugin("logging");
+        var provider = new RecordingLoggerProvider();
+        builder.Logging.AddProvider(provider);
+
+        var host = builder.BuildModularHost();
+        await host.StartAsync();
+        await host.StopAsync();
+        await ((IAsyncDisposable)host).DisposeAsync();
+
+        var ids = provider.Entries
+            .Where(entry => entry.EventId.Id is >= 1041 and <= 1048)
+            .Select(entry => entry.EventId.Id)
+            .ToList();
+
+        Assert.Equal([1041, 1042, 1043, 1044, 1045, 1046], ids);
+    }
+
+    [Fact]
+    public async Task FrameworkStartupFailure_LogsFaultedEvent()
+    {
+        var (builder, _) = CreateBuilderWithPlugin("faulted-log", "fail-initialize.on");
+        var provider = new RecordingLoggerProvider();
+        builder.Logging.AddProvider(provider);
+
+        var host = builder.BuildModularHost();
+        try
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => host.StartAsync());
+        }
+        finally
+        {
+            await ((IAsyncDisposable)host).DisposeAsync();
+        }
+
+        var faulted = Assert.Single(provider.Entries, entry => entry.EventId.Id == 1047);
+        Assert.Equal("PluginFaulted", faulted.EventId.Name);
+    }
+
+    [Fact]
+    public async Task RuntimeLoggerCreationFailure_DoesNotChangeBuildOrLifecycle()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("logger-create-failure");
+        var handle = Assert.Single(state.AcceptedHandles);
+        var factory = new CategoryThrowingLoggerFactory("Axinyp.AppFramework.PluginRuntime");
+        builder.Services.Replace(ServiceDescriptor.Singleton<ILoggerFactory>(_ => factory));
+
+        var host = builder.BuildModularHost();
+        await host.StartAsync();
+        await host.StopAsync();
+        await ((IAsyncDisposable)host).DisposeAsync();
+
+        Assert.True(factory.RuntimeCategoryRequested);
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+        Assert.Equal(PluginCleanupOutcome.Success, handle.Lifecycle.CleanupOutcome);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CleanupLogsAfterLoggerDisposal_AreBestEffortWithoutChangingCleanup(bool useAsyncDispose)
+    {
+        var (builder, state) = CreateBuilderWithPlugin($"logger-closed-{useAsyncDispose}");
+        var provider = new ClosingLoggerProvider();
+        // 用工厂注册，确保由容器创建并在 Host 释放时销毁（实例注册不会被容器释放）。
+        builder.Services.AddSingleton<ILoggerProvider>(_ => provider);
+        var handle = Assert.Single(state.AcceptedHandles);
+
+        var host = builder.BuildModularHost();
+        await host.StartAsync();
+        await host.StopAsync();
+
+        if (useAsyncDispose)
+            await ((IAsyncDisposable)host).DisposeAsync();
+        else
+            host.Dispose();
+
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+        Assert.Equal(PluginCleanupOutcome.Success, handle.Lifecycle.CleanupOutcome);
+        Assert.True(provider.IsDisposed);
+        // DI 先于插件释放，清理日志写入已关闭的 provider：只允许 best-effort。
+        Assert.Contains(1045, provider.AttemptedAfterDispose);
+        Assert.Contains(1046, provider.AttemptedAfterDispose);
     }
 
     [Fact]
@@ -565,6 +653,54 @@ public sealed class PluginRuntimeLifecycleTests : IDisposable
             {
                 if (eventId.Id == 1040)
                     throw new InvalidOperationException("失败日志写入异常（测试注入）。");
+            }
+        }
+    }
+
+    private sealed class CategoryThrowingLoggerFactory(string throwingCategory) : ILoggerFactory
+    {
+        public bool RuntimeCategoryRequested { get; private set; }
+
+        public ILogger CreateLogger(string categoryName)
+        {
+            if (!string.Equals(categoryName, throwingCategory, StringComparison.Ordinal))
+                return NullLogger.Instance;
+
+            RuntimeCategoryRequested = true;
+            throw new InvalidOperationException("运行时 logger 创建失败（测试注入）。");
+        }
+
+        public void AddProvider(ILoggerProvider provider) { }
+
+        public void Dispose() { }
+    }
+
+    private sealed class ClosingLoggerProvider : ILoggerProvider
+    {
+        private volatile bool _disposed;
+
+        public bool IsDisposed => _disposed;
+
+        public List<int> AttemptedAfterDispose { get; } = [];
+
+        public ILogger CreateLogger(string categoryName) => new ClosingLogger(this);
+
+        public void Dispose() => _disposed = true;
+
+        private sealed class ClosingLogger(ClosingLoggerProvider owner) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(
+                LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                if (!owner._disposed || eventId.Id is not (1045 or 1046)) return;
+
+                lock (owner.AttemptedAfterDispose) owner.AttemptedAfterDispose.Add(eventId.Id);
+                throw new InvalidOperationException("日志设施已释放（测试注入）。");
             }
         }
     }
