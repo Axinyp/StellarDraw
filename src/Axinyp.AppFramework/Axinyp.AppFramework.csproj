@@ -14,6 +14,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Axinyp.AppFramework.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- 通用主机 + DI + 配置。 -->
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <!-- MVVM 基元，供宿主与模块复用。 -->
