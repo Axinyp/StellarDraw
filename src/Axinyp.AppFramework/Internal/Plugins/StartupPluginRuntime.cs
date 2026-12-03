@@ -11,29 +11,50 @@ internal sealed class StartupPluginRuntime(IReadOnlyList<StartupPluginLoadHandle
     public IReadOnlyList<IModule> Modules
         => handles.SelectMany(handle => handle.Modules).ToList();
 
-    public void Dispose()
+    public void Dispose() => Dispose(PluginCleanupOutcome.Success);
+
+    public void Dispose(PluginCleanupOutcome outcome)
     {
+        List<Exception>? failures = null;
         foreach (var handle in handles.Reverse())
-            handle.Dispose();
+        {
+            // 单个句柄卸载失败不得中断其余句柄：全部尝试后再上抛聚合异常。
+            try { handle.Dispose(outcome); }
+            catch (Exception exception) { (failures ??= []).Add(exception); }
+        }
+
+        if (failures is not null)
+            throw new AggregateException("一个或多个插件资源卸载失败。", failures);
     }
 }
 
-internal sealed class StartupPluginLoadHandle(
+internal class StartupPluginLoadHandle(
     PluginDescriptor descriptor,
     StartupPluginLoadContext loadContext,
-    IReadOnlyList<IModule> modules) : IDisposable
+    IReadOnlyList<IModule> modules,
+    PluginLifecycleStateMachine lifecycle) : IDisposable
 {
     private StartupPluginLoadContext? _loadContext = loadContext;
     private IReadOnlyList<IModule>? _modules = modules;
 
     public PluginDescriptor Descriptor { get; } = descriptor;
 
+    public PluginLifecycleStateMachine Lifecycle { get; } = lifecycle;
+
     public IReadOnlyList<IModule> Modules => _modules ?? [];
 
-    public void Dispose()
+    public void Dispose() => Dispose(PluginCleanupOutcome.Success);
+
+    public void Dispose(PluginCleanupOutcome outcome)
     {
+        if (!Lifecycle.TryMarkDisposed(outcome)) return;
+
         _modules = null;
         var context = Interlocked.Exchange(ref _loadContext, null);
-        context?.Unload();
+        if (context is not null) ReleasePluginResources(context);
+        Lifecycle.TryMarkUnloaded();
     }
+
+    /// <summary>测试可覆写以模拟卸载失败；生产实现始终调用 <see cref="System.Runtime.Loader.AssemblyLoadContext.Unload"/>。</summary>
+    internal virtual void ReleasePluginResources(StartupPluginLoadContext context) => context.Unload();
 }

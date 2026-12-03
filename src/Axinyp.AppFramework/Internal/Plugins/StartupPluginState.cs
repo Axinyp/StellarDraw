@@ -7,12 +7,20 @@ namespace Axinyp.AppFramework.Internal.Plugins;
 internal sealed class StartupPluginState : IDisposable
 {
     private readonly List<StartupPluginRuntime> _runtimes = [];
+    private readonly List<StartupPluginLoadHandle> _handles = [];
+    private readonly List<StartupPluginLoadHandle> _acceptedHandles = [];
     private readonly List<PluginDescriptor> _plugins = [];
     private readonly List<PluginLoadFailure> _failures = [];
     private readonly List<StartupPluginDiagnostic> _diagnostics = [];
     private readonly HashSet<string> _pluginIds = new(StringComparer.OrdinalIgnoreCase);
 
     public IEnumerable<IModule> Modules => _runtimes.SelectMany(runtime => runtime.Modules);
+
+    /// <summary>被接受进入宿主生命周期的句柄；重复 ID 副本不在其中。</summary>
+    public IReadOnlyList<StartupPluginLoadHandle> AcceptedHandles => _acceptedHandles;
+
+    /// <summary>全部已装载句柄（含未接受的重复副本），供诊断与测试读取；卸载后仍保留引用。</summary>
+    public IReadOnlyList<StartupPluginLoadHandle> AllHandles => _handles;
 
     /// <summary>
     /// 并入一次发现结果，并返回本次被接受插件的模块集合。
@@ -42,12 +50,14 @@ internal sealed class StartupPluginState : IDisposable
 
         _failures.AddRange(catalog.Failures);
         _runtimes.Add(runtime);
+        _handles.AddRange(runtime.Handles);
         _diagnostics.AddRange(diagnostics);
 
-        return runtime.Handles
+        var accepted = runtime.Handles
             .Where(handle => !duplicateIds.Contains(handle.Descriptor.Id))
-            .SelectMany(handle => handle.Modules)
             .ToList();
+        _acceptedHandles.AddRange(accepted);
+        return accepted.SelectMany(handle => handle.Modules).ToList();
     }
 
     public IPluginCatalog CreateCatalog() => new PluginCatalog(_plugins, _failures);
@@ -79,11 +89,21 @@ internal sealed class StartupPluginState : IDisposable
         }
     }
 
-    public void Dispose()
+    public void Dispose() => Dispose(PluginCleanupOutcome.Success);
+
+    public void Dispose(PluginCleanupOutcome outcome)
     {
         _diagnostics.Clear();
+        List<Exception>? failures = null;
+        // 反向遍历保证后加载先释放；单个运行时失败不得中断其余运行时的释放。
         foreach (var runtime in _runtimes.AsEnumerable().Reverse())
-            runtime.Dispose();
+        {
+            try { runtime.Dispose(outcome); }
+            catch (Exception exception) { (failures ??= []).Add(exception); }
+        }
         _runtimes.Clear();
+
+        if (failures is not null)
+            throw new AggregateException("一个或多个插件运行时清理失败。", failures);
     }
 }

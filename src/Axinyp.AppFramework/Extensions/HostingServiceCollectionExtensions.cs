@@ -21,6 +21,7 @@ public static class HostingServiceCollectionExtensions
         services.TryAddSingleton<Axinyp.AppFramework.Abstractions.Lifecycle.IApplicationLifetime>(
             sp => sp.GetRequiredService<ApplicationLifetime>());
         services.TryAddSingleton<IModuleCatalog>(new ModuleCatalog([]));
+        services.TryAddSingleton<FrameworkStartupResult>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, FrameworkHostedLifecycleService>());
         return services;
     }

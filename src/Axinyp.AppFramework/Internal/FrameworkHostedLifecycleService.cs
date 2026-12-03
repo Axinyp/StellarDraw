@@ -14,7 +14,8 @@ internal sealed class FrameworkHostedLifecycleService(
     IModuleCatalog moduleCatalog,
     IConfiguration configuration,
     IServiceProvider services,
-    ILogger<FrameworkHostedLifecycleService> logger) : IHostedLifecycleService
+    ILogger<FrameworkHostedLifecycleService> logger,
+    FrameworkStartupResult startupResult) : IHostedLifecycleService
 {
     private static readonly EventId FrameworkStarting = new(1000, nameof(FrameworkStarting));
     private static readonly EventId FrameworkStarted = new(1001, nameof(FrameworkStarted));
@@ -67,6 +68,7 @@ internal sealed class FrameworkHostedLifecycleService(
         lifetime.MoveTo(ApplicationState.Starting);
         logger.LogInformation(FrameworkStarting, "模块化宿主正在进入 {ApplicationState} 状态。", ApplicationState.Starting);
 
+        var stage = "Initialize";
         try
         {
             foreach (var registration in moduleCatalog.Modules)
@@ -78,12 +80,14 @@ internal sealed class FrameworkHostedLifecycleService(
                 _initialized.Add(lifecycle);
             }
 
+            stage = "StartupTask";
             foreach (var task in services.GetServices<IStartupTask>())
             {
                 logger.LogInformation(StartupTaskExecuting, "正在执行启动任务 {StartupTaskType}。", task.GetType().FullName);
                 await task.ExecuteAsync(cancellationToken).ConfigureAwait(false);
             }
 
+            stage = "Start";
             foreach (var registration in moduleCatalog.Modules)
             {
                 if (registration.Module is not IAsyncModuleLifecycle lifecycle) continue;
@@ -95,8 +99,13 @@ internal sealed class FrameworkHostedLifecycleService(
         }
         catch (Exception ex)
         {
-            logger.LogError(StartupFailed, ex, "模块化宿主启动失败，正在回滚已初始化模块。");
+            // 失败日志与回滚都不得覆盖原始启动异常；只有回滚尝试结束后才发布失败阶段，
+            // 供 PluginAwareHost 判定 Faulted（即「已回滚」），避免日志异常导致「未回滚却标记 Faulted」。
+            try { logger.LogError(StartupFailed, ex, "模块化宿主启动失败，正在回滚已初始化模块。"); }
+            catch { /* 日志提供程序异常不得阻断回滚 */ }
+
             await StopInitializedModulesAfterFailedStartAsync().ConfigureAwait(false);
+            startupResult.RecordFailure(stage, ex.GetType().FullName ?? ex.GetType().Name);
             throw;
         }
     }
@@ -136,12 +145,13 @@ internal sealed class FrameworkHostedLifecycleService(
             var registration = GetRegistration(lifecycle);
             try
             {
-                logger.LogInformation(ModuleStopping, "正在回滚模块 {ModuleType}。", GetModuleType(registration));
+                LogSafely(() => logger.LogInformation(ModuleStopping, "正在回滚模块 {ModuleType}。", GetModuleType(registration)));
                 await lifecycle.StopAsync(CreateContext(registration), CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ModuleRollbackFailed, ex, "回滚模块 {ModuleType} 时失败。", GetModuleType(registration));
+                // 日志失败不得中断回滚：单个模块失败只记录，继续释放其余模块。
+                LogSafely(() => logger.LogWarning(ModuleRollbackFailed, ex, "回滚模块 {ModuleType} 时失败。", GetModuleType(registration)));
             }
         }
         _initialized.Clear();
@@ -156,12 +166,12 @@ internal sealed class FrameworkHostedLifecycleService(
             var registration = GetRegistration(lifecycle);
             try
             {
-                logger.LogInformation(ModuleStopping, "正在停止模块 {ModuleType}。", GetModuleType(registration));
+                LogSafely(() => logger.LogInformation(ModuleStopping, "正在停止模块 {ModuleType}。", GetModuleType(registration)));
                 await lifecycle.StopAsync(CreateContext(registration), cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                logger.LogError(ModuleStopFailed, ex, "停止模块 {ModuleType} 时失败。", GetModuleType(registration));
+                LogSafely(() => logger.LogError(ModuleStopFailed, ex, "停止模块 {ModuleType} 时失败。", GetModuleType(registration)));
                 failures ??= [];
                 failures.Add(ex);
             }
@@ -171,6 +181,12 @@ internal sealed class FrameworkHostedLifecycleService(
 
         if (failures is not null)
             throw new AggregateException("一个或多个模块停止失败。", failures);
+    }
+
+    private static void LogSafely(Action log)
+    {
+        try { log(); }
+        catch { /* 日志提供程序异常不得改变生命周期结果 */ }
     }
 
     private ModuleRegistration GetRegistration(IAsyncModuleLifecycle lifecycle)

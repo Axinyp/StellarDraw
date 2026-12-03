@@ -203,7 +203,8 @@ internal static class StartupPluginDiscoverer
 
             var descriptor = new PluginDescriptor(candidate.Manifest!.Id, candidate.Manifest.Version, candidate.Directory,
                 candidate.Manifest.EntryAssembly, candidate.Manifest.Dependencies, modules.Select(module => module.GetType().FullName ?? module.GetType().Name).ToList());
-            return new StartupPluginLoadHandle(descriptor, context, modules);
+            return new StartupPluginLoadHandle(descriptor, context, modules,
+                new PluginLifecycleStateMachine(candidate.Manifest.Id));
         }
         catch { context.Unload(); throw; }
     }

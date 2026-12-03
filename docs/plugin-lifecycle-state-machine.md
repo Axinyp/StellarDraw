@@ -92,6 +92,8 @@
 
 `StopAsync`、`Dispose`、`DisposeAsync` 重复调用必须幂等：第二次调用不得重复停止模块、重复释放资源或重复 `Unload()`；并发调用必须等到同一次清理完成，不能提前返回。
 
+**清理回调重入。** 若 DI 释放回调（同步或异步）在清理执行期间再次调用本包装器的 `Dispose`/`DisposeAsync`，必须立即返回，不得等待「自己」的完成信号，否则停止流程自锁；独立并发调用者仍按上一段等待同一清理结果。
+
 状态机不持有锁等待异步工作；所有等待发生在宿主生命周期调用内，状态标记只做无阻塞迁移。启动与卸载的互斥沿用 Generic Host 顺序，本阶段不新增保证。
 
 ## 6. 失败语义
@@ -193,10 +195,10 @@ PR1 的幂等单测只验证抽象回调与迁移规则，不能证明真实 ALC
 3. **EventId 1041–1048**：同意；已全仓核对无冲突，新增唯一性与区间测试。
 4. **`InternalsVisibleTo`**：接受，放 PR1 与状态机同批引入；仅授予测试程序集，不新增公共 API。
 
-仍需用户确认两项：
+用户确认（2026-12-03 已批准）：
 
-1. PR2 触及 `plugin-system-design.md` §9 冻结面（`StartupPluginRuntime` 等），是否批准解冻实施；
-2. PR2 在 `FrameworkHostedLifecycleService` 增加内部启动阶段结果记录，用于 `Faulted` 归因（不改公共 API、不新增公共类型），是否接受。
+1. PR2 触及 `plugin-system-design.md` §9 冻结面（`StartupPluginRuntime` 等）：批准解冻实施，仅限内部重构，公共 API 与 `IPluginCatalog` 语义不变；
+2. PR2 在 `FrameworkHostedLifecycleService` 增加内部启动阶段结果记录（`FrameworkStartupResult`，不改公共 API、不新增公共类型）：接受。
 
 ## 12. 修订记录
 
@@ -214,3 +216,6 @@ PR1 的幂等单测只验证抽象回调与迁移规则，不能证明真实 ALC
 | 二轮 M2 | DI 释放抛异常时 `Disposed` 成功语义与卸载路径未闭合 | §3 `Disposed`、§5 清理失败不阻断卸载、§6、§8 |
 | 二轮 M3 | 缺少真实 `PluginAwareHost` 并发清理验收 | §8 并发集成测试、§10 PR2 |
 | 二轮 H1 复核 | 启动结果混入 `HostStartFailed`，与实现字段不一致；§4 将 `Active` 列为 `Host.StartAsync` 抛出源（不可达）；§6 两处「同上」指向错误行 | §3 两组正交信息、§4 迁移源改为 `Loaded` 并明确判定依据、§6 重排、§7 事件边界、§8 正交用例 |
+| 三轮 H1 | 单句柄/单运行时卸载异常中断其余清理，已清理结果被缓存为永久失败 | §5（聚合语义沿用失败表）、`StartupPluginRuntime`/`StartupPluginState` 循环内聚合、§8 聚合用例 |
+| 三轮 M1 | `Failed` 在回滚前发布，日志异常可致「未回滚却标记 `Faulted`」 | `FrameworkHostedLifecycleService` 先隔离日志与回滚再记录阶段、§6 |
+| 三轮 M2 | 清理回调重入 `Dispose` 会等待自身完成信号而自锁 | §5 清理回调重入规则、`PluginAwareHost` 重入标记、§8 同步/异步重入用例 |

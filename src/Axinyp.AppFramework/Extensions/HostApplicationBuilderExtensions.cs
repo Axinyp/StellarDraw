@@ -78,6 +78,7 @@ public static class HostApplicationBuilderExtensions
         builder.Services.AddModularHosting();
 
         var hasPluginState = StartupPluginStateStore.TryGet(builder, out var pluginState) && pluginState is not null;
+        IHost? host = null;
         try
         {
             var modules = GetOrCreateModuleRegistry(builder)
@@ -86,21 +87,41 @@ public static class HostApplicationBuilderExtensions
             GetOrCreateStagingMarker(builder.Services).Materialized = true;
 
             if (hasPluginState)
-            {
                 builder.Services.Replace(ServiceDescriptor.Singleton<IPluginCatalog>(pluginState!.CreateCatalog()));
-                var host = builder.Build();
-                pluginState.LogFailures(host.Services.GetRequiredService<ILoggerFactory>()
+
+            host = builder.Build();
+
+            if (hasPluginState)
+            {
+                pluginState!.LogFailures(host.Services.GetRequiredService<ILoggerFactory>()
                     .CreateLogger("Axinyp.AppFramework.PluginDiscovery"));
-                return new PluginAwareHost(host, pluginState);
+                var wrapper = new PluginAwareHost(host, pluginState);
+                host = null;
+                return wrapper;
             }
 
-            return builder.Build();
+            var built = host;
+            host = null;
+            return built;
         }
-        catch
+        catch (Exception exception)
         {
-            // 装配或 Build 中途失败时，已加载的插件 ALC 不能依赖 GC 兜底：确定性卸载后再上抛。
+            // 装配或 Build 中途失败时，已加载的插件 ALC 不能依赖 GC 兜底：
+            // 先释放已创建的 Host（DI 拥有其服务），再确定性卸载插件资源，最后上抛原始异常。
+            List<Exception>? cleanupFailures = null;
+            try { host?.Dispose(); }
+            catch (Exception cleanup) { (cleanupFailures ??= []).Add(cleanup); }
+
             if (hasPluginState)
-                pluginState!.Dispose();
+            {
+                var outcome = cleanupFailures is null ? PluginCleanupOutcome.Success : PluginCleanupOutcome.Failed;
+                try { pluginState!.Dispose(outcome); }
+                catch (Exception cleanup) { (cleanupFailures ??= []).Add(cleanup); }
+            }
+
+            if (cleanupFailures is not null)
+                throw new AggregateException("模块化宿主装配失败后的清理未完成。", [exception, .. cleanupFailures]);
+
             throw;
         }
     }

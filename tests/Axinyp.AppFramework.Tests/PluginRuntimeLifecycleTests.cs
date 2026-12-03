@@ -1,0 +1,571 @@
+using Axinyp.AppFramework.Internal;
+using Axinyp.AppFramework.Internal.Plugins;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Axinyp.AppFramework.Tests;
+
+/// <summary>PR2 集成验收：PluginAwareHost 的状态机接线、清理顺序与并发幂等。</summary>
+public sealed class PluginRuntimeLifecycleTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), $"Axinyp-PluginRuntime-{Guid.NewGuid():N}");
+
+    [Fact]
+    public async Task StartStopDispose_ActivatesObservesStopThenUnloadsAfterDispose()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("real");
+        var handle = Assert.Single(state.AcceptedHandles);
+        var observer = new PhaseObserver(handle.Lifecycle);
+        builder.Services.AddSingleton<PhaseObserver>(_ => observer);
+
+        var host = builder.BuildModularHost();
+        await host.StartAsync();
+        // 单例按需创建；先解析一次，确保容器在释放时会 Dispose 它。
+        Assert.Same(observer, host.Services.GetRequiredService<PhaseObserver>());
+        Assert.Equal(PluginLifecyclePhase.Active, handle.Lifecycle.Phase);
+        Assert.Equal(PluginStartupStatus.Succeeded, handle.Lifecycle.StartupResult.Status);
+
+        await host.StopAsync();
+        Assert.Equal(PluginLifecyclePhase.Stopped, handle.Lifecycle.Phase);
+        Assert.Equal(PluginStopOutcome.Completed, handle.Lifecycle.StopOutcome);
+
+        Assert.Null(observer.ObservedPhase);
+        await ((IAsyncDisposable)host).DisposeAsync();
+
+        // DI 释放期间句柄尚未进入 Disposed：证明「先释放 DI，后卸载插件」。
+        Assert.True(observer.ObservedPhase.HasValue);
+        Assert.Equal(PluginLifecyclePhase.Stopped, observer.ObservedPhase.Value);
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+        Assert.Equal(PluginCleanupOutcome.Success, handle.Lifecycle.CleanupOutcome);
+        Assert.Throws<ObjectDisposedException>(() => host.Services);
+    }
+
+    [Fact]
+    public async Task BuiltButNeverStarted_TakesLoadedDisposedUnloadedShortcut()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("never-started");
+        var handle = Assert.Single(state.AcceptedHandles);
+
+        var host = builder.BuildModularHost();
+        Assert.Equal(PluginLifecyclePhase.Loaded, handle.Lifecycle.Phase);
+
+        await ((IAsyncDisposable)host).DisposeAsync();
+
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+        Assert.Equal(PluginStopOutcome.NotStopped, handle.Lifecycle.StopOutcome);
+    }
+
+    [Fact]
+    public async Task DuplicateIdCopy_IsNeverActivatedAndOnlyTakesLoadedShortcut()
+    {
+        CreateLoadablePluginDirectory("real", "sample.real");
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+        builder.AddModularHosting()
+            .AddStartupPluginsFromDirectory(_root)
+            .AddStartupPluginsFromDirectory(_root);
+        var state = StartupPluginStateStore.GetOrCreate(builder);
+
+        var host = builder.BuildModularHost();
+        Assert.Equal(2, state.AllHandles.Count);
+        var accepted = Assert.Single(state.AcceptedHandles);
+        var copy = state.AllHandles.Single(handle => !ReferenceEquals(handle, accepted));
+
+        await host.StartAsync();
+        Assert.Equal(PluginLifecyclePhase.Active, accepted.Lifecycle.Phase);
+        Assert.Equal(PluginLifecyclePhase.Loaded, copy.Lifecycle.Phase);
+
+        await host.StopAsync();
+        Assert.Equal(PluginLifecyclePhase.Stopped, accepted.Lifecycle.Phase);
+        Assert.Equal(PluginLifecyclePhase.Loaded, copy.Lifecycle.Phase);
+
+        await ((IAsyncDisposable)host).DisposeAsync();
+        Assert.Equal(PluginLifecyclePhase.Unloaded, accepted.Lifecycle.Phase);
+        Assert.Equal(PluginLifecyclePhase.Unloaded, copy.Lifecycle.Phase);
+        Assert.Equal(PluginStopOutcome.NotStopped, copy.Lifecycle.StopOutcome);
+    }
+
+    [Fact]
+    public async Task ModuleInitializeFailure_MarksFaultedWithInitializeStage()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("init-failure", "fail-initialize.on");
+        var handle = Assert.Single(state.AcceptedHandles);
+        var host = builder.BuildModularHost();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => host.StartAsync());
+
+        Assert.StartsWith("插件模块 Initialize 失败", exception.Message);
+        Assert.Equal(PluginLifecyclePhase.Faulted, handle.Lifecycle.Phase);
+        Assert.Equal(PluginStartupStatus.Failed, handle.Lifecycle.StartupResult.Status);
+        Assert.Equal("Initialize", handle.Lifecycle.StartupResult.Stage);
+        Assert.Null(handle.Lifecycle.HostStartFailure);
+
+        await ((IAsyncDisposable)host).DisposeAsync();
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+    }
+
+    [Fact]
+    public async Task StartupTaskFailure_MarksFaultedWithStartupTaskStage()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("task-failure", "fail-startup-task.on");
+        var handle = Assert.Single(state.AcceptedHandles);
+        var host = builder.BuildModularHost();
+
+        try
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => host.StartAsync());
+
+            Assert.Equal(PluginLifecyclePhase.Faulted, handle.Lifecycle.Phase);
+            Assert.Equal("StartupTask", handle.Lifecycle.StartupResult.Stage);
+            Assert.EndsWith(nameof(InvalidOperationException), handle.Lifecycle.StartupResult.ExceptionType);
+        }
+        finally
+        {
+            await ((IAsyncDisposable)host).DisposeAsync();
+        }
+
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+    }
+
+    [Fact]
+    public async Task ModuleStartFailure_MarksFaultedWithStartStage()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("start-failure", "fail-start.on");
+        var handle = Assert.Single(state.AcceptedHandles);
+        var host = builder.BuildModularHost();
+
+        try
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => host.StartAsync());
+            Assert.Equal(PluginLifecyclePhase.Faulted, handle.Lifecycle.Phase);
+            Assert.Equal("Start", handle.Lifecycle.StartupResult.Stage);
+        }
+        finally
+        {
+            await ((IAsyncDisposable)host).DisposeAsync();
+        }
+
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+    }
+
+    [Fact]
+    public async Task RollbackStopFailure_KeepsOriginalStartupException()
+    {
+        var directory = CreateLoadablePluginDirectory("rollback-stop-failure", "sample.rollback");
+        SampleStartupPluginModule.WriteMarker(directory, "fail-start.on");
+        SampleStartupPluginModule.WriteMarker(directory, "fail-stop.on");
+
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+        builder.AddModularHosting().AddStartupPluginsFromDirectory(_root);
+        var state = StartupPluginStateStore.GetOrCreate(builder);
+        var host = builder.BuildModularHost();
+
+        try
+        {
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => host.StartAsync());
+
+            Assert.StartsWith("插件模块 Start 失败", exception.Message);
+            Assert.Equal("Start", Assert.Single(state.AcceptedHandles).Lifecycle.StartupResult.Stage);
+        }
+        finally
+        {
+            await ((IAsyncDisposable)host).DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ModuleStopFailure_AggregatesAndMarksStoppedFailed()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("stop-failure", "fail-stop.on");
+        var handle = Assert.Single(state.AcceptedHandles);
+        var host = builder.BuildModularHost();
+        await host.StartAsync();
+
+        await Assert.ThrowsAsync<AggregateException>(() => host.StopAsync());
+
+        Assert.Equal(PluginLifecyclePhase.Stopped, handle.Lifecycle.Phase);
+        Assert.Equal(PluginStopOutcome.Failed, handle.Lifecycle.StopOutcome);
+
+        await ((IAsyncDisposable)host).DisposeAsync();
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+    }
+
+    [Fact]
+    public async Task OtherHostedServiceFailure_RecordsHostStartFailureWithoutFaulting()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("hosted-service-failure");
+        var handle = Assert.Single(state.AcceptedHandles);
+        builder.Services.AddSingleton<IHostedService, FailingHostedService>();
+        var host = builder.BuildModularHost();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.StartAsync());
+
+        Assert.Equal(PluginLifecyclePhase.Loaded, handle.Lifecycle.Phase);
+        Assert.Equal(PluginStartupStatus.Pending, handle.Lifecycle.StartupResult.Status);
+        Assert.EndsWith(nameof(InvalidOperationException), handle.Lifecycle.HostStartFailure);
+
+        await ((IAsyncDisposable)host).DisposeAsync();
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+    }
+
+    [Fact]
+    public async Task HostCleanupFailure_RethrowsAndStillUnloadsWithFailedOutcome()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("cleanup-failure");
+        var handle = Assert.Single(state.AcceptedHandles);
+        builder.Services.AddSingleton<IDisposable>(_ => new ThrowingDisposable());
+        var host = builder.BuildModularHost();
+        // 单例按需创建；先解析一次，确保容器在释放时会 Dispose 它。
+        _ = host.Services.GetRequiredService<IDisposable>();
+
+        var exception = await Assert.ThrowsAnyAsync<Exception>(
+            async () => await ((IAsyncDisposable)host).DisposeAsync());
+
+        Assert.Contains("宿主 DI 释放失败", exception.ToString());
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+        Assert.Equal(PluginCleanupOutcome.Failed, handle.Lifecycle.CleanupOutcome);
+    }
+
+    [Fact]
+    public async Task ConcurrentDisposeAndDisposeAsync_FinishAfterSingleCleanupAndUnloadOnce()
+    {
+        using var gate = new ManualResetEventSlim(false);
+        var blocking = new BlockingDisposable(gate);
+        var (builder, state) = CreateBuilderWithPlugin("concurrent");
+        var handle = Assert.Single(state.AcceptedHandles);
+        builder.Services.AddSingleton<IDisposable>(_ => blocking);
+        var host = builder.BuildModularHost();
+        await host.StartAsync();
+        _ = host.Services.GetRequiredService<IDisposable>();
+
+        var asyncDispose = Task.Run(async () => await ((IAsyncDisposable)host).DisposeAsync());
+        Assert.True(blocking.Entered.Wait(TimeSpan.FromSeconds(10)));
+        var syncDispose = Task.Run(host.Dispose);
+
+        // 清理尚未完成时，两个调用都不得提前返回，也不得提前卸载。
+        var winner = await Task.WhenAny(syncDispose, Task.Delay(TimeSpan.FromMilliseconds(300)));
+        Assert.NotSame(syncDispose, winner);
+        Assert.False(asyncDispose.IsCompleted);
+        Assert.True(handle.Lifecycle.Phase is PluginLifecyclePhase.Active or PluginLifecyclePhase.Stopped);
+
+        gate.Set();
+        await Task.WhenAll(syncDispose, asyncDispose).WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+        Assert.Equal(1, blocking.DisposeCount);
+        Assert.Equal(PluginCleanupOutcome.Success, handle.Lifecycle.CleanupOutcome);
+    }
+
+    [Fact]
+    public void ConfigureServicesFailure_DisposesLoadedHandlesBeforeRethrow()
+    {
+        var directory = CreateLoadablePluginDirectory("configure-failure", "sample.configure");
+        SampleStartupPluginModule.WriteMarker(directory, "fail-configure-services.on");
+
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+        builder.AddModularHosting().AddStartupPluginsFromDirectory(_root);
+        var state = StartupPluginStateStore.GetOrCreate(builder);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => builder.BuildModularHost());
+
+        Assert.StartsWith("插件模块 ConfigureServices 失败", exception.Message);
+        var handle = Assert.Single(state.AllHandles);
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+        Assert.Equal(PluginCleanupOutcome.Success, handle.Lifecycle.CleanupOutcome);
+    }
+
+    [Fact]
+    public void DiscoveryLogWriteFailure_DisposesHostBeforeUnloadingAlc()
+    {
+        var invalid = Path.Combine(_root, "invalid");
+        Directory.CreateDirectory(invalid);
+        File.WriteAllText(Path.Combine(invalid, "plugin.json"), "{ invalid json");
+        var loadable = CreateLoadablePluginDirectory("real", "sample.real");
+
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+        PluginLifecycleStateMachine? lifecycle = null;
+        var factory = new ThrowingLoggerFactory(() => lifecycle?.Phase);
+        builder.Services.Replace(ServiceDescriptor.Singleton<ILoggerFactory>(_ => factory));
+        builder.AddModularHosting().AddStartupPluginsFromDirectory(_root);
+        var state = StartupPluginStateStore.GetOrCreate(builder);
+        var handle = Assert.Single(state.AllHandles);
+        lifecycle = handle.Lifecycle;
+
+        // Microsoft.Extensions.Logging 会把 provider 异常包成 AggregateException。
+        var exception = Assert.ThrowsAny<Exception>(() => builder.BuildModularHost());
+        Assert.Contains("失败日志写入异常", exception.ToString());
+
+        // 失败日志写入抛异常时：先释放已创建 Host（DI 释放 logger 工厂时句柄尚未 Disposed），再卸载插件资源。
+        Assert.True(factory.DisposedPhase.HasValue);
+        Assert.NotEqual(PluginLifecyclePhase.Disposed, factory.DisposedPhase.Value);
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+        Assert.True(Directory.Exists(loadable));
+    }
+
+    private void CreateBuilderWithPlugin(string name, out HostApplicationBuilder builder, out StartupPluginState state)
+        => (builder, state) = CreateBuilderWithPlugin(name);
+
+    private (HostApplicationBuilder Builder, StartupPluginState State) CreateBuilderWithPlugin(
+        string name, params string[] markers)
+    {
+        var directory = CreateLoadablePluginDirectory(name, $"sample.{name}");
+        foreach (var marker in markers)
+            SampleStartupPluginModule.WriteMarker(directory, marker);
+
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+        builder.AddModularHosting().AddStartupPluginsFromDirectory(_root);
+        var state = StartupPluginStateStore.GetOrCreate(builder);
+        return (builder, state);
+    }
+
+    private string CreateLoadablePluginDirectory(string name, string id)
+    {
+        var directory = Path.Combine(_root, name);
+        Directory.CreateDirectory(directory);
+        File.Copy(typeof(PluginRuntimeLifecycleTests).Assembly.Location, Path.Combine(directory, "sample.dll"));
+        File.WriteAllText(Path.Combine(directory, "plugin.json"), $$"""
+        { "Id": "{{id}}", "Version": "1.0.0", "EntryAssembly": "sample.dll" }
+        """);
+        return directory;
+    }
+
+    public void Dispose()
+    {
+        if (!Directory.Exists(_root)) return;
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                Directory.Delete(_root, recursive: true);
+                return;
+            }
+            catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+        }
+    }
+
+    [Fact]
+    public void RuntimeDispose_ContinuesAfterOneHandleThrows()
+    {
+        var directory = CreateLoadablePluginDirectory("aggregate", "sample.aggregate");
+        var entry = Path.Combine(directory, "sample.dll");
+        PluginDescriptor descriptor = new("sample.aggregate", "1.0.0", directory, "sample.dll", [], []);
+
+        var throwing = new ThrowingLoadHandle(
+            descriptor, new StartupPluginLoadContext(entry, []), [], new PluginLifecycleStateMachine("throwing"));
+        var normal = new StartupPluginLoadHandle(
+            descriptor, new StartupPluginLoadContext(entry, []), [], new PluginLifecycleStateMachine("normal"));
+        // 反向遍历：throwing 先执行并失败，normal 必须继续完成卸载。
+        var runtime = new StartupPluginRuntime([normal, throwing]);
+
+        var exception = Assert.Throws<AggregateException>(() => runtime.Dispose());
+
+        Assert.Single(exception.InnerExceptions);
+        Assert.Equal(PluginLifecyclePhase.Disposed, throwing.Lifecycle.Phase);
+        Assert.Equal(PluginLifecyclePhase.Unloaded, normal.Lifecycle.Phase);
+    }
+
+    [Fact]
+    public void StateDispose_ContinuesAcrossFailingRuntimes()
+    {
+        var directory = CreateLoadablePluginDirectory("state-aggregate", "sample.state");
+        var entry = Path.Combine(directory, "sample.dll");
+        PluginDescriptor okDescriptor = new("sample.state.ok", "1.0.0", directory, "sample.dll", [], []);
+        PluginDescriptor badDescriptor = new("sample.state.bad", "1.0.0", directory, "sample.dll", [], []);
+        var ok = new StartupPluginLoadHandle(
+            okDescriptor, new StartupPluginLoadContext(entry, []), [], new PluginLifecycleStateMachine("ok"));
+        var bad = new ThrowingLoadHandle(
+            badDescriptor, new StartupPluginLoadContext(entry, []), [], new PluginLifecycleStateMachine("bad"));
+
+        var state = new StartupPluginState();
+        state.Add(new PluginCatalog([okDescriptor], []), new StartupPluginRuntime([ok]), []);
+        state.Add(new PluginCatalog([badDescriptor], []), new StartupPluginRuntime([bad]), []);
+
+        var exception = Assert.Throws<AggregateException>(() => state.Dispose());
+
+        // 反向遍历：bad 先失败，ok 仍需完成卸载。
+        Assert.NotEmpty(exception.InnerExceptions);
+        Assert.Equal(PluginLifecyclePhase.Disposed, bad.Lifecycle.Phase);
+        Assert.Equal(PluginLifecyclePhase.Unloaded, ok.Lifecycle.Phase);
+    }
+
+    [Fact]
+    public async Task ReentrantDisposeDuringCleanup_DoesNotDeadlock()
+    {
+        CreateBuilderWithPlugin("reentrant-sync", out var builder, out var state);
+        var handle = Assert.Single(state.AcceptedHandles);
+        IHost? wrapper = null;
+        builder.Services.AddSingleton<IDisposable>(_ => new ReentrantDisposable(() => ((IDisposable)wrapper!).Dispose()));
+        var host = builder.BuildModularHost();
+        wrapper = host;
+        await host.StartAsync();
+        _ = host.Services.GetRequiredService<IDisposable>();
+
+        await Task.Run(host.Dispose).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+    }
+
+    [Fact]
+    public async Task ReentrantDisposeAsyncDuringCleanup_DoesNotDeadlock()
+    {
+        CreateBuilderWithPlugin("reentrant-async", out var builder, out var state);
+        var handle = Assert.Single(state.AcceptedHandles);
+        IHost? wrapper = null;
+        builder.Services.AddSingleton<IAsyncDisposable>(_ =>
+            new ReentrantAsyncDisposable(async () => await ((IAsyncDisposable)wrapper!).DisposeAsync()));
+        var host = builder.BuildModularHost();
+        wrapper = host;
+        await host.StartAsync();
+        _ = host.Services.GetRequiredService<IAsyncDisposable>();
+
+        await Task.Run(async () => await ((IAsyncDisposable)host).DisposeAsync())
+            .WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+    }
+
+    [Fact]
+    public async Task ConcurrentCleanupFailure_BothCallersObserveSameFailedOutcome()
+    {
+        using var gate = new ManualResetEventSlim(false);
+        var blocking = new FailingBlockingDisposable(gate);
+        var (builder, state) = CreateBuilderWithPlugin("concurrent-failure");
+        var handle = Assert.Single(state.AcceptedHandles);
+        builder.Services.AddSingleton<IDisposable>(_ => blocking);
+        var host = builder.BuildModularHost();
+        await host.StartAsync();
+        _ = host.Services.GetRequiredService<IDisposable>();
+
+        var asyncDispose = Task.Run(async () => await ((IAsyncDisposable)host).DisposeAsync());
+        Assert.True(blocking.Entered.Wait(TimeSpan.FromSeconds(10)));
+        var syncDispose = Task.Run(host.Dispose);
+        var winner = await Task.WhenAny(syncDispose, Task.Delay(TimeSpan.FromMilliseconds(300)));
+        Assert.NotSame(syncDispose, winner);
+
+        gate.Set();
+        var failures = await Task.WhenAll(CaptureFailure(syncDispose), CaptureFailure(asyncDispose));
+
+        Assert.All(failures, failure => Assert.NotNull(failure));
+        // 等待者与发起方必须拿到同一个清理结果，而不是各自伪造异常。
+        Assert.Same(failures[0], failures[1]);
+        Assert.Equal(1, blocking.DisposeCount);
+        Assert.Equal(PluginCleanupOutcome.Failed, handle.Lifecycle.CleanupOutcome);
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+    }
+
+    private static async Task<Exception?> CaptureFailure(Task task)
+    {
+        try
+        {
+            await task;
+            return null;
+        }
+        catch (Exception exception)
+        {
+            return exception;
+        }
+    }
+
+    private sealed class ThrowingLoadHandle : StartupPluginLoadHandle
+    {
+        public ThrowingLoadHandle(
+            PluginDescriptor descriptor,
+            StartupPluginLoadContext loadContext,
+            IReadOnlyList<IModule> modules,
+            PluginLifecycleStateMachine lifecycle)
+            : base(descriptor, loadContext, modules, lifecycle)
+        {
+        }
+
+        internal override void ReleasePluginResources(StartupPluginLoadContext context)
+            => throw new InvalidOperationException("插件卸载失败（测试注入）。");
+    }
+
+    private sealed class FailingBlockingDisposable(ManualResetEventSlim gate) : IDisposable
+    {
+        public ManualResetEventSlim Entered { get; } = new(false);
+
+        public int DisposeCount;
+
+        public void Dispose()
+        {
+            Interlocked.Increment(ref DisposeCount);
+            Entered.Set();
+            gate.Wait(TimeSpan.FromSeconds(30));
+            throw new InvalidOperationException("宿主 DI 释放失败（测试注入）。");
+        }
+    }
+
+    private sealed class ReentrantDisposable(Action reenter) : IDisposable
+    {
+        public void Dispose() => reenter();
+    }
+
+    private sealed class ReentrantAsyncDisposable(Func<Task> reenter) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync() => await reenter();
+    }
+
+    private sealed class PhaseObserver(PluginLifecycleStateMachine lifecycle) : IDisposable
+    {
+        public PluginLifecyclePhase? ObservedPhase { get; private set; }
+
+        public void Dispose() => ObservedPhase = lifecycle.Phase;
+    }
+
+    private sealed class FailingHostedService : IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken)
+            => throw new InvalidOperationException("其他 IHostedService 启动失败（测试注入）。");
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class ThrowingDisposable : IDisposable
+    {
+        public void Dispose() => throw new InvalidOperationException("宿主 DI 释放失败（测试注入）。");
+    }
+
+    private sealed class BlockingDisposable(ManualResetEventSlim gate) : IDisposable
+    {
+        public ManualResetEventSlim Entered { get; } = new(false);
+
+        public int DisposeCount;
+
+        public void Dispose()
+        {
+            Interlocked.Increment(ref DisposeCount);
+            Entered.Set();
+            gate.Wait(TimeSpan.FromSeconds(30));
+        }
+    }
+
+    private sealed class ThrowingLoggerFactory(Func<PluginLifecyclePhase?> phaseProvider) : ILoggerFactory
+    {
+        public PluginLifecyclePhase? DisposedPhase { get; private set; }
+
+        public ILogger CreateLogger(string categoryName) => new ThrowingLogger();
+
+        public void AddProvider(ILoggerProvider provider) { }
+
+        public void Dispose() => DisposedPhase = phaseProvider();
+
+        private sealed class ThrowingLogger : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(
+                LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                if (eventId.Id == 1040)
+                    throw new InvalidOperationException("失败日志写入异常（测试注入）。");
+            }
+        }
+    }
+}

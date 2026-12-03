@@ -147,6 +147,103 @@ public sealed class FrameworkLifecycleTests
         Assert.IsType<InvalidOperationException>(isolation.Exception);
     }
 
+    [Fact]
+    public async Task Start_InitializeFailure_StopsOnlyModulesInitializedBeforeFailure()
+    {
+        var events = new List<string>();
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+        builder.AddModularHosting()
+            .AddModule(new FirstModule(events))
+            .AddModule(new FailingInitializeModule(events));
+
+        using var host = builder.BuildModularHost();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.StartAsync());
+
+        // 失败模块未被加入回滚列表：只有先前初始化成功的模块被停止。
+        Assert.Equal(
+        [
+            "state:Starting",
+            "initialize:first",
+            "initialize:failing-init",
+            "stop:first"
+        ], events);
+    }
+
+    [Fact]
+    public async Task Start_StartupTaskFailure_RollsBackInitializedModulesThatNeverStarted()
+    {
+        var events = new List<string>();
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+        builder.AddModularHosting()
+            .AddModule(new FirstModule(events))
+            .AddModule(new ThrowingTaskModule(events));
+
+        using var host = builder.BuildModularHost();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.StartAsync());
+
+        Assert.Equal(
+        [
+            "state:Starting",
+            "initialize:first",
+            "initialize:throwing-task",
+            "task:first",
+            "task:throwing-task",
+            "stop:throwing-task",
+            "stop:first"
+        ], events);
+    }
+
+    [Fact]
+    public async Task Start_StartFailure_RollsBackInitializedModulesIncludingUnstartedOnes()
+    {
+        var events = new List<string>();
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+        builder.AddModularHosting()
+            .AddModule(new FirstModule(events))
+            .AddModule(new FailingSecondModule(events))
+            .AddModule(new MiddleModule(events));
+
+        using var host = builder.BuildModularHost();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.StartAsync());
+
+        // middle 从未执行 StartAsync，但已初始化，必须参与回滚。
+        Assert.Equal(
+        [
+            "state:Starting",
+            "initialize:first",
+            "initialize:failing-second",
+            "initialize:middle",
+            "task:first",
+            "start:first",
+            "start:failing-second",
+            "stop:middle",
+            "stop:failing-second",
+            "stop:first"
+        ], events);
+    }
+
+    [Fact]
+    public async Task Start_FailureLoggingThrows_StillRollsBackAndPreservesOriginalException()
+    {
+        var events = new List<string>();
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+        builder.Logging.ClearProviders();
+        builder.Logging.AddProvider(new ThrowingOnEventLoggerProvider(1030));
+        builder.AddModularHosting()
+            .AddModule(new FirstModule(events))
+            .AddModule(new FailingStartModule(events));
+
+        using var host = builder.BuildModularHost();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => host.StartAsync());
+
+        Assert.Equal("Expected startup failure.", exception.Message);
+        Assert.Contains("stop:first", events);
+    }
+
     private sealed class FirstModule(List<string> events) : TestModule(events, "first")
     {
         public override void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -177,13 +274,49 @@ public sealed class FrameworkLifecycleTests
         }
     }
 
+    private sealed class FailingInitializeModule(List<string> events) : TestModule(events, "failing-init")
+    {
+        public override Task InitializeAsync(ModuleContext context, CancellationToken cancellationToken)
+        {
+            Events.Add("initialize:failing-init");
+            throw new InvalidOperationException("Expected initialize failure.");
+        }
+    }
+
+    private sealed class ThrowingTaskModule(List<string> events) : TestModule(events, "throwing-task"), IModuleDescriptorProvider
+    {
+        public ModuleDescriptor GetDescriptor()
+            => new(nameof(ThrowingTaskModule), [typeof(FirstModule)]);
+
+        public override void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+            => services.AddSingleton<IStartupTask>(new ThrowingStartupTask(Events));
+    }
+
+    private sealed class FailingSecondModule(List<string> events) : TestModule(events, "failing-second"), IModuleDescriptorProvider
+    {
+        public ModuleDescriptor GetDescriptor()
+            => new(nameof(FailingSecondModule), [typeof(FirstModule)]);
+
+        public override Task StartAsync(ModuleContext context, CancellationToken cancellationToken)
+        {
+            Events.Add("start:failing-second");
+            throw new InvalidOperationException("Expected startup failure.");
+        }
+    }
+
+    private sealed class MiddleModule(List<string> events) : TestModule(events, "middle"), IModuleDescriptorProvider
+    {
+        public ModuleDescriptor GetDescriptor()
+            => new(nameof(MiddleModule), [typeof(FailingSecondModule)]);
+    }
+
     private abstract class TestModule(List<string> events, string name) : IModule, IAsyncModuleLifecycle
     {
         protected List<string> Events { get; } = events;
 
         public virtual void ConfigureServices(IServiceCollection services, IConfiguration configuration) { }
 
-        public Task InitializeAsync(ModuleContext context, CancellationToken cancellationToken)
+        public virtual Task InitializeAsync(ModuleContext context, CancellationToken cancellationToken)
         {
             Events.Add($"initialize:{name}");
             return Task.CompletedTask;
@@ -208,6 +341,37 @@ public sealed class FrameworkLifecycleTests
         {
             events.Add($"task:{name}");
             return Task.CompletedTask;
+        }
+    }
+
+    private sealed class ThrowingStartupTask(List<string> events) : IStartupTask
+    {
+        public Task ExecuteAsync(CancellationToken cancellationToken)
+        {
+            events.Add("task:throwing-task");
+            throw new InvalidOperationException("Expected startup task failure.");
+        }
+    }
+
+    private sealed class ThrowingOnEventLoggerProvider(int throwingEventId) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new ThrowingLogger(throwingEventId);
+
+        public void Dispose() { }
+
+        private sealed class ThrowingLogger(int throwingEventId) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(
+                LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                if (eventId.Id == throwingEventId)
+                    throw new InvalidOperationException("日志写入失败（测试注入）。");
+            }
         }
     }
 
