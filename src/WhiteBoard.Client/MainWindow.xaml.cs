@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
-using Axinyp.Wpf.Hosting.Abstractions.Wpf;
+using Axinyp.AppFramework.Abstractions.Wpf;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using WhiteBoard.Client.ViewModels;

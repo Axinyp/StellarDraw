@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
-using Axinyp.Wpf.Hosting.Abstractions.Wpf;
-using Axinyp.Wpf.Hosting.Wpf.Extensions;
+using Axinyp.AppFramework.Abstractions.Wpf;
+using Axinyp.AppFramework.Wpf.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using WhiteBoard.Contracts.Plugin;
 

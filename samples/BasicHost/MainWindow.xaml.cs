@@ -1,6 +1,6 @@
 using System.Windows;
 
-namespace Axinyp.Wpf.Hosting.Samples.BasicHost;
+namespace Axinyp.AppFramework.Samples.BasicHost;
 
 /// <summary>
 /// 主窗口。DataContext 由 IWindowManager 在显示时统一绑定，

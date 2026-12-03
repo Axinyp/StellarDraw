@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/Infrastructure/">
+    <Project Path="src/Axinyp.AppFramework.Abstractions/Axinyp.AppFramework.Abstractions.csproj" />
+    <Project Path="src/Axinyp.AppFramework/Axinyp.AppFramework.csproj" />
+    <Project Path="src/Axinyp.AppFramework.Wpf/Axinyp.AppFramework.Wpf.csproj" />
+  </Folder>
+  <Folder Name="/Samples/">
+    <Project Path="samples/BasicHost/BasicHost.csproj" />
+  </Folder>
+  <Folder Name="/Tests/Infrastructure/">
+    <Project Path="tests/Axinyp.AppFramework.Tests/Axinyp.AppFramework.Tests.csproj" />
+    <Project Path="tests/Axinyp.AppFramework.Wpf.Tests/Axinyp.AppFramework.Wpf.Tests.csproj" />
+  </Folder>
+</Solution>

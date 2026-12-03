@@ -1,0 +1,10 @@
+global using Microsoft.Extensions.Configuration;
+global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.DependencyInjection.Extensions;
+global using Microsoft.Extensions.Logging;
+global using Axinyp.AppFramework.Abstractions.Lifecycle;
+global using Axinyp.AppFramework.Abstractions.Localization;
+global using Axinyp.AppFramework.Abstractions.Modules;
+global using Axinyp.AppFramework.Abstractions.Plugins;
+global using Axinyp.AppFramework.Abstractions.Settings;
+global using Axinyp.AppFramework.Abstractions.Startup;

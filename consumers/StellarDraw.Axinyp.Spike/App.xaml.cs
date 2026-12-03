@@ -1,11 +1,11 @@
 using System.Globalization;
 using System.Resources;
 using System.Windows;
-using Axinyp.Wpf.Hosting.Abstractions.Wpf;
-using Axinyp.Wpf.Hosting.Abstractions.Wpf.Themes;
-using Axinyp.Wpf.Hosting.Extensions;
-using Axinyp.Wpf.Hosting.Wpf;
-using Axinyp.Wpf.Hosting.Wpf.Extensions;
+using Axinyp.AppFramework.Abstractions.Wpf;
+using Axinyp.AppFramework.Abstractions.Wpf.Themes;
+using Axinyp.AppFramework.Extensions;
+using Axinyp.AppFramework.Wpf;
+using Axinyp.AppFramework.Wpf.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using WhiteBoard.Legacy.Compatibility.Internal;

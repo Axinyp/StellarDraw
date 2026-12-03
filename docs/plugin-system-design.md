@@ -131,11 +131,11 @@
 
 默认候选共享边界为：
 
-- `Axinyp.Wpf.Hosting.Abstractions`；
+- `Axinyp.AppFramework.Abstractions`；
 - 经明确 allowlist 批准、且确实需要统一类型身份的 Microsoft abstractions；
 - 由宿主显式配置并经过身份校验的附加契约程序集。
 
-`Axinyp.Wpf.Hosting`、`Axinyp.Wpf.Hosting.Wpf` 及业务实现程序集不应默认共享。插件自己的实现依赖应由插件目录和自己的 resolver 管理。
+`Axinyp.AppFramework`、`Axinyp.AppFramework.Wpf` 及业务实现程序集不应默认共享。插件自己的实现依赖应由插件目录和自己的 resolver 管理。
 
 ### 5.2 身份与解析规则
 

@@ -1,8 +1,8 @@
-# Axinyp.Wpf.Hosting × Furion Microkernel：架构吸收与产品演化方案
+# Axinyp.AppFramework × Furion Microkernel：架构吸收与产品演化方案
 
 > 版本：V1.1  
 > 日期：2026-11-30  
-> 定位：基于 Furion `microkernel` 分支公开设计进行架构对标，为 Axinyp.Wpf.Hosting 和星算白板制定可执行的演进路线。
+> 定位：基于 Furion `microkernel` 分支公开设计进行架构对标，为 Axinyp.AppFramework 和星算白板制定可执行的演进路线。
 
 > 修订记录（V1.1）：依据 Codex 对 `microkernel`（`6.0.0-preview.2`，提交 `23fe4c73`）实际源码的核对，修正并补充：Reload 在 Furion 并非事务、Process 并非安全沙箱、Runtime「平台无关」需收窄、安装目录/Manifest/签名细节、许可证义务、生命周期状态与测试覆盖口径。详见 `docs/furion-microkernel-source-audit.md`（源码证据与确认清单）。V1.0 原有分析作为基线保留。
 
@@ -43,7 +43,7 @@ Furion 的价值在于把插件作为可独立交付、安装、升级、启停�
 
 ### 1.2 产品目标
 
-**Axinyp.Wpf.Hosting：通用 WPF 应用框架。**
+**Axinyp.AppFramework：通用 WPF 应用框架。**
 
 逐步具备：
 1. 通用应用 Host 与生命周期。
@@ -96,10 +96,10 @@ Furion 的价值在于把插件作为可独立交付、安装、升级、启停�
 Plugin Author
     │
     ▼
-Axinyp.Wpf.Hosting.Plugin.Abstractions
+Axinyp.AppFramework.Plugin.Abstractions
     ▲
     │
-Axinyp.Wpf.Hosting.PluginRuntime
+Axinyp.AppFramework.PluginRuntime
     ▲
     │
 WPF Application Host
@@ -160,18 +160,18 @@ WPF Application Host
 
 ```text
 src/
-├── Axinyp.Wpf.Hosting.Abstractions/
-├── Axinyp.Wpf.Hosting/
-├── Axinyp.Wpf.Hosting.Wpf/
-├── Axinyp.Wpf.Hosting.Modules/
-├── Axinyp.Wpf.Hosting.Plugin.Abstractions/
-├── Axinyp.Wpf.Hosting.PluginRuntime/
-├── Axinyp.Wpf.Hosting.PluginRuntime.Wpf/
-├── Axinyp.Wpf.Hosting.Diagnostics/
-└── Axinyp.Wpf.Hosting.Shell/             # 可选
+├── Axinyp.AppFramework.Abstractions/
+├── Axinyp.AppFramework/
+├── Axinyp.AppFramework.Wpf/
+├── Axinyp.AppFramework.Modules/
+├── Axinyp.AppFramework.Plugin.Abstractions/
+├── Axinyp.AppFramework.PluginRuntime/
+├── Axinyp.AppFramework.PluginRuntime.Wpf/
+├── Axinyp.AppFramework.Diagnostics/
+└── Axinyp.AppFramework.Shell/             # 可选
 
 tools/
-└── Axinyp.Wpf.Hosting.Tool/
+└── Axinyp.AppFramework.Tool/
 
 samples/
 ├── MinimalWpfApp/
@@ -597,7 +597,7 @@ axinyp plugin diagnose
 ### 7.1 双层插件契约
 
 ```text
-Axinyp.Wpf.Hosting.Plugin.Abstractions
+Axinyp.AppFramework.Plugin.Abstractions
     └── IRuntimePlugin / IPluginContext / Lifecycle
 
 WhiteBoard.Plugin.Abstractions
@@ -926,7 +926,7 @@ WhiteBoard.Presentation
 
 ### 产品定位总结
 
-**Axinyp.Wpf.Hosting 不应成为一个带插件功能的 WPF 框架，而应逐步演进为具备应用宿主、模块治理、插件运行时、WPF UI 生命周期管理和插件交付工具链的通用桌面应用基础设施。**
+**Axinyp.AppFramework 不应成为一个带插件功能的 WPF 框架，而应逐步演进为具备应用宿主、模块治理、插件运行时、WPF UI 生命周期管理和插件交付工具链的通用桌面应用基础设施。**
 
 **星算白板不应成为框架的业务依赖，而应成为验证框架复杂度、可靠性和扩展性的旗舰样例。**
 

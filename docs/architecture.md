@@ -4,7 +4,7 @@
 
 仓库同时维护 Axinyp 基础设施和 StellarDraw/WhiteBoard 产品：
 
-- `Axinyp.Wpf.Hosting.slnx`：Axinyp 三层、`BasicHost` 和基础设施测试；
+- `Axinyp.AppFramework.slnx`：Axinyp 三层、`BasicHost` 和基础设施测试；
 - `WhiteBoard.slnx`：活跃 `WhiteBoard.Client`、Client 测试以及 frozen legacy 源/测试；
 - `StellarDraw.slnx`：两条主线的联合开发视图；
 - `legacy/StellarDraw.Legacy.slnx`：冻结基线的专用验证视图。
@@ -13,14 +13,149 @@
 
 ## 总体分层
 
-- `Axinyp.Wpf.Hosting.Abstractions`：稳定公共契约层。
-- `Axinyp.Wpf.Hosting`：Generic Host、模块、生命周期、启动期插件、设置、本地化默认实现。
-- `Axinyp.Wpf.Hosting.Wpf`：Window、Region、Navigation、Dialog、Theme、WPF 本地化与应用启停默认实现。
+- `Axinyp.AppFramework.Abstractions`：稳定公共契约层。
+- `Axinyp.AppFramework`：Generic Host、模块、生命周期、启动期插件、设置、本地化默认实现。
+- `Axinyp.AppFramework.Wpf`：Window、Region、Navigation、Dialog、Theme、WPF 本地化与应用启停默认实现。
 - `src/WhiteBoard.Client`：Axinyp 的正式产品消费者；当前通过私有兼容边界承载冻结 legacy plugin。
 - `legacy/`：冻结白板领域、渲染、AI、MCP、插件和行为测试基线。
 - `samples/*`：可运行样例，用来展示最小接入方式。
 - `tests/*`：核心与 WPF 验证，用来保护抽象边界和默认行为。
 - `consumer-smoke/*`：本地包消费者验证项目，用来模拟源码仓库外部消费者。
+
+## 总体结构图
+
+下图合并了当前实现与已确认的演进边界。未标注「规划」的内容均为已落地行为；标注「规划」的内容尚未实现，不得在对外说明中当作现有能力。
+
+图中「表示层」当前是 WPF Shell；非 WPF Shell（Avalonia / MAUI）的复用边界见下文「UI Shell 依赖边界」。
+
+```text
+┌──────────────── 应用生命周期（接口驱动，Host 统一编排）────────────────┐
+│ WPF OnStartup ─► WpfApplicationLifecycle.RunAsync ─► IHost 启停 ─► Shell │
+│ ApplicationState: Created → Starting → Started → Stopping → Stopped     │
+│ IApplicationLifetime / IApplicationLifetimeAware                         │
+│ IAsyncModuleLifecycle / IStartupTask                                     │
+└──────────────────────────────┬───────────────────────────────────────────┘
+                               │ Microsoft.Extensions.DependencyInjection
+┌──────────────────────────────▼───────────────────────────────────────────┐
+│ 表示层（MVVM）                                                            │
+│ View(XAML) ─DataContext─► ViewModel ─► 产品 Facade/DTO ─► 业务实现        │
+│ ViewCompositionFactory：每个 View 一个 scope，ViewHandle 关闭即释放        │
+│ Hosting.Wpf：Window / Region / Navigation / Dialog / Theme /             │
+│               Localization / UI Contribution                            │
+└──────────────────────────────┬───────────────────────────────────────────┘
+┌──────────────────────────────▼───────────────────────────────────────────┐
+│ Axinyp.AppFramework.Abstractions（唯一稳定契约层）                         │
+│ net10.0：模块 / 生命周期 / 启动 / 设置 / 本地化 / 插件契约                 │
+│ net10.0-windows：WPF 表示层契约                                           │
+└──────────────────────────────┬───────────────────────────────────────────┘
+┌──────────────────────────────▼───────────────────────────────────────────┐
+│ 资源装载                                                                  │
+│ IThemeService(ThemeDescriptor.ResourceUri) · ILocalizationService        │
+│ 规划：IResourceProvider（key → 受信任 URI/流）+ manifest 资源清单         │
+└──────────────────────────────┬───────────────────────────────────────────┘
+┌──────────────────────────────▼───────────────────────────────────────────┐
+│ 插件运行时（启动期，受信任代码）                                          │
+│ StartupPluginLoadContext：collectible ALC + AssemblyDependencyResolver   │
+│ 共享 Abstractions；模块回灌构建期装配                                     │
+│ 规划：每插件独立 ServiceProvider；manifest 增加 runtime 与进程/元数据形态 │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+## 四条架构原则与当前落点
+
+| 原则 | 当前落点 | 状态 |
+| --- | --- | --- |
+| 实例生命周期由 DI 封装 | 宿主单例、每个 View 独立 scope（`ViewCompositionFactory`）、构造注入；不引入第三方容器 | 已落地（宿主/视图级）；插件级独立 `ServiceProvider` 见「已确认的演进项 1」 |
+| 应用生命周期由接口封装 | `IApplicationLifetime`（状态机）、`IApplicationLifetimeAware`、`IAsyncModuleLifecycle`、`IStartupTask`；启停由 `WpfApplicationLifecycle` 统一编排 | 已落地 |
+| 界面与业务 MVVM 解耦 | ViewModel 只持有产品 DTO；业务只经产品 Facade 访问；legacy 类型、插件句柄和 WPF 对象不跨越边界 | 已落地（正式 Client 主链路） |
+| 资源独立接口装载 | 主题经 `IThemeService` 以资源字典描述符装载，本地化经 `ILocalizationService`；UI 贡献只提供 key | 部分落地；通用资源注册见「已确认的演进项 2」 |
+| 插件独立隔离，不强依赖语言 | collectible ALC + `AssemblyDependencyResolver` 做依赖隔离；manifest 目前只认入口程序集 | 隔离已落地；语言中立未落地，边界见「已确认的演进项 3」 |
+
+两条生命周期必须分开理解：实例的创建、共享与释放由 DI 的 Singleton / Scoped / Transient 和 scope 释放决定；应用级顺序只由 `IApplicationLifetime` 与框架启停编排推进，业务代码不得自行改变状态。
+
+### 三条隔离面
+
+- **扩展面**：内部受信任插件，使用 ALC 做依赖隔离，不是安全边界，不做沙箱化。
+- **执行面（规划）**：Agent 或自动化执行的命令、生成的代码，需要独立执行边界（进程、远程或 WASM 后端）；当前未实现，不进入现有承诺。
+- **数据面（规划）**：插件可访问的目录与资源，应由 manifest 声明并经 `IResourceProvider` 收敛，而不是自由访问文件系统。
+
+沙箱只属于执行面，不能替代插件加载器，也不能把 ALC 描述为安全沙箱。演进依据见 [`wpf-hosting-furion-evolution-plan.md`](wpf-hosting-furion-evolution-plan.md) 与 [`furion-microkernel-source-audit.md`](furion-microkernel-source-audit.md)。
+
+## 已确认的演进项（尚未实现）
+
+下面三项是让四原则完整覆盖插件面的必要改动，方向已确认但均未实现。实现顺序和门禁写在各自条目里；完成前不得作为现有能力对外说明。
+
+### 1. 插件级 DI：独立 `ServiceProvider`
+
+- 每个插件拥有独立 `ServiceProvider`（根 scope），插件实例、单例与模块生命周期都由该容器持有。
+- 插件模块不再注册进宿主根容器；宿主侧只保留插件句柄、状态与贡献快照。
+- 卸载顺序固定为：停止接受新工作 → 释放插件 scope → 清理宿主侧引用 → `AssemblyLoadContext.Unload()` → 用诊断确认可收集。
+- 前置依赖：运行时插件生命周期状态机。不能只把现有 `StartupPluginRuntime.Dispose()` 包装成热卸载；状态的完整设计见 [`plugin-system-design.md`](plugin-system-design.md) 第 6 节。
+
+### 2. 资源装载：`IResourceProvider` 与资源清单
+
+- 宿主新增 `IResourceProvider`（工作名）：按稳定 key 返回受信任 URI 或只读流，调用方不感知物理路径。
+- `plugin.json` 增加 `resources` 清单（逻辑 key → 插件包内相对路径）；图标、图片、字符串统一走 key，不再由宿主直接拼路径。
+- 装载时校验越界和文件身份；插件不得自由读取插件目录之外的任意文件。
+- Process 形态通过 IPC 取资源，宿主不直接读取插件目录。
+
+### 3. 语言中立边界：`runtime` 与贡献协议
+
+- `plugin.json` 增加 `runtime`（`dotnet-inprocess` / `process` / `metadata` / `webview`）与 `protocolVersion`；其中 `webview` 为保留值，暂不纳入核心。
+- 宿主只依赖「贡献协议 + IPC schema」；`runtime=dotnet-inprocess` 的 .NET ALC 只是其中一种实现，不是插件模型本身。
+- 该项属于 Phase 5，必须与插件生命周期状态机一起设计；完成前不得宣称插件系统已语言中立。
+- `process` 提供崩溃与运行时隔离，不是 OS 级安全沙箱；安全沙箱属于执行面，见上文「三条隔离面」。
+
+三项的契约细节分别对应 [`plugin-system-design.md`](plugin-system-design.md) 的 schema、共享程序集与 runtime lifecycle 章节。
+
+## UI Shell 依赖边界
+
+目标：后续增加非 WPF Shell（Avalonia / MAUI）时，核心、业务和插件不需要重写，只新增 Shell 适配器。边界按三层划分，新代码必须落在明确的层里。
+
+### 分层规则
+
+| 层 | 允许引用的类型 | 当前对应内容 | 增加非 WPF Shell 时 |
+| --- | --- | --- | --- |
+| A. 核心层 | BCL 与 `Microsoft.Extensions.*`；禁止任何 UI 框架命名空间 | `Axinyp.AppFramework`（net10.0）、Abstractions 的 net10.0 面、`WhiteBoard.Client.Application.Contracts`、`LegacyAdapters` | 直接复用，不改 |
+| B. UI 中立表示契约 | 禁止 UI 框架类型；只允许 `Type`、`string`、`record`、`Uri`、`Task`、`EventHandler` 等 BCL 类型 | 目前寄居在 `Abstractions/Wpf` 的导航、对话框、UI 贡献与主题契约 | 复用契约，新增 Shell 实现 |
+| C. Shell 适配器 | 允许对应 UI 框架类型 | `Axinyp.AppFramework.Wpf`、Client 视图与控制 | 新增 `Hosting.Avalonia` / `Hosting.Maui` |
+
+包名保持现状：`Axinyp.AppFramework.*` 的 net10.0 目标是 A 层，net10.0-windows 目标才包含 C 层。在第二个 Shell 立项前不拆包，避免无证据的重构；立项时再拆为「核心 Abstractions + Shell 专属 Abstractions」。
+
+### 当前契约归类
+
+已具备 UI 中立性（只有 BCL 类型，可下沉 A/B 层）：
+
+- 导航：`INavigationService`、`IViewLocator`、`NavigationContext`、`NavigationKind`、`NavigationResult`、`NavigationFailureKind`、`INavigationAware`、`IConfirmNavigation`。
+- 对话框：`IDialogAware`、`IDialogResult`、`DialogResult`、`DialogParameters`。
+- 贡献与主题：`IWpfUiContributionProvider` 及其记录类型（内容只有 `Type`、`string`、枚举）、`ThemeDescriptor`、`IThemeService` 的方法签名。
+- 说明：`NavigationResult.CancelledByViewModel` 目前引用 `WpfHostingEventIds`，下沉时需把事件编号移到 UI 中立的事件目录。
+
+真正绑定 WPF 类型（必须留在 C 层）：
+
+- `IWindowManager`（返回 `Window`）。
+- `IDialogService`（拥有者参数为 `Window`）。
+- `IRegion`（暴露 `FrameworkElement`）。
+- `IRegionManager`（注册 `ContentControl`）。
+- `IUiDispatcher`（`Dispatcher` 与 `DispatcherPriority`）。
+- `WpfHostingEventIds`（WPF 导航事件编号）。
+
+### 编写规则
+
+1. A 层禁止出现 `System.Windows`、`Avalonia.*`、`Microsoft.Maui.*` 等 UI 命名空间；Abstractions 已用 `net10.0` 目标的条件编译排除 `Wpf/**`，新增核心代码继续遵守。
+2. C 层之间禁止互相引用；WPF / Avalonia / MAUI 适配器只允许引用 A、B 层。
+3. 插件的 UI 贡献只能是 B 层元数据，由 Shell 决定如何渲染；插件契约中不得出现具体 UI 类型。
+4. 主题描述放在 B 层，`ResourceDictionary` 等应用动作放在 C 层；`IResourceProvider` 属于 A 层。
+5. 平台能力（文件选择、剪贴板、原生对话框）必须经接口调用，ViewModel 不得直接引用 UI 框架 API。接口归属遵循「框架定义、Shell 或应用实现」，具体实现类不属于边界违规。
+
+`IWhiteboardFilePicker` + `NativeWhiteboardFilePicker` 已按这个模式工作：接口与实现都在应用层，由 DI 注入。当前形态成立；只有需要跨 Shell 复用该能力时，才把接口上移到 B 层，实现仍留在各自 Shell 或应用。
+6. 第二个 Shell 立项时的迁移顺序：先把 B 层契约从 `Abstractions/Wpf` 移到核心目标并改名 `IWpfUiContribution*` → `I*Contribution`；WPF 专属接口保留在 Shell 包；同一批次修改所有消费者，不保留两套契约。
+
+### 现在就做的三件事
+
+1. 增加架构测试：扫描 A 层程序集的引用与源码，禁止上述 UI 命名空间和程序集依赖。
+2. 新代码按上表归位；核心逻辑（协调器、保存协议、DTO）不进 `Hosting.Wpf`。
+3. 非 WPF Shell 只记入预留，不提前实现；出现第二个真实消费者时再执行契约迁移和 Shell 适配器。
 
 ## 为什么要有 Abstractions
 
@@ -28,8 +163,8 @@
 
 如果公共接口同时存在于：
 
-- `Axinyp.Wpf.Hosting`
-- `Axinyp.Wpf.Hosting.Wpf`
+- `Axinyp.AppFramework`
+- `Axinyp.AppFramework.Wpf`
 - 插件程序集自己的引用副本
 
 那么就会出现典型问题：
@@ -41,13 +176,13 @@
 
 因此当前架构要求：
 
-- **所有稳定公共契约只保留在 `Axinyp.Wpf.Hosting.Abstractions`**；
-- `Axinyp.Wpf.Hosting` 与 `Axinyp.Wpf.Hosting.Wpf` 只保留默认实现和实现专属辅助类型；
+- **所有稳定公共契约只保留在 `Axinyp.AppFramework.Abstractions`**；
+- `Axinyp.AppFramework` 与 `Axinyp.AppFramework.Wpf` 只保留默认实现和实现专属辅助类型；
 - 插件共享程序集时，优先共享 Abstractions，而不是整个实现包。
 
 ## 多目标策略
 
-`Axinyp.Wpf.Hosting.Abstractions` 采用多目标：
+`Axinyp.AppFramework.Abstractions` 采用多目标：
 
 - `net10.0`
 - `net10.0-windows`
@@ -66,7 +201,7 @@
 
 ## 各层职责边界
 
-### Axinyp.Wpf.Hosting.Abstractions
+### Axinyp.AppFramework.Abstractions
 
 负责：
 
@@ -86,7 +221,7 @@
 - ALC 生命周期管理；
 - 默认主题应用、默认导航、默认对话框等具体行为。
 
-### Axinyp.Wpf.Hosting
+### Axinyp.AppFramework
 
 负责：
 
@@ -96,7 +231,7 @@
 - 发现启动期插件并使用 collectible ALC 加载；
 - 提供本地 JSON 设置与基于 `ResourceManager` 的本地化实现。
 
-### Axinyp.Wpf.Hosting.Wpf
+### Axinyp.AppFramework.Wpf
 
 负责：
 
@@ -307,7 +442,7 @@ Consumer 应向用户展示 public result 的安全消息和诊断代码；日�
 
 ## 业务回接前的实施原则
 
-在开始把旧 `WhiteBoard.Framework.Hosting*` 回接到 `Axinyp.Wpf.Hosting*` 之前，建议遵循以下原则：
+在开始把旧 `WhiteBoard.Framework.Hosting*` 回接到 `Axinyp.AppFramework*` 之前，建议遵循以下原则：
 
 1. **先做最小回接，不做大爆炸式替换**
    - 先选主窗口启动链路、基础导航、设置或一个对话框进行验证；
@@ -373,5 +508,9 @@ Consumer 应向用户展示 public result 的安全消息和诊断代码；日�
 - 不承诺运行时热插拔 UI；当前仅保证“构建前发现与加载”的启动期插件模型；
 - 不引入额外第三方 IoC 容器；
 - 不默认使用命名约定扫描；
+- 启动期插件模块当前注册进宿主容器；插件级独立 `ServiceProvider` 见「已确认的演进项 1」，实现前不得宣称插件实例已隔离；
+- 插件清单当前只有 `Id`、`Version`、`EntryAssembly` 和依赖 ID；`runtime` 与语言中立形态见「已确认的演进项 3」；
+- 执行沙箱与插件隔离解耦：当前不提供执行沙箱，ALC 不作为任何安全边界；
+- 非 WPF Shell（Avalonia / MAUI）仅保留边界，当前不实现；新增核心代码不得引用任何 UI 框架命名空间；
 - 当前不做任何线上包发布动作，只保留本地包与本地消费者验证能力；
 - 所有关键边界代码必须带清晰中文注释，优先解释“为什么这样设计”和“调用时机/限制条件”。

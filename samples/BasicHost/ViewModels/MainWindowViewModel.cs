@@ -1,6 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 
-namespace Axinyp.Wpf.Hosting.Samples.BasicHost.ViewModels;
+namespace Axinyp.AppFramework.Samples.BasicHost.ViewModels;
 
 /// <summary>
 /// 主窗口视图模型。
@@ -9,5 +9,5 @@ namespace Axinyp.Wpf.Hosting.Samples.BasicHost.ViewModels;
 public partial class MainWindowViewModel : ObservableObject
 {
     [ObservableProperty]
-    private string _title = "Axinyp.Wpf.Hosting · BasicHost 已启动";
+    private string _title = "Axinyp.AppFramework · BasicHost 已启动";
 }

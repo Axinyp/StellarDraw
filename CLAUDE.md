@@ -32,14 +32,14 @@ graph TD
     T --> TC[Client Tests]
     T --> TS[Spike Tests / TestSupport]
 
-    click SA "src/Axinyp.Wpf.Hosting.Abstractions/CLAUDE.md"
-    click SH "src/Axinyp.Wpf.Hosting/CLAUDE.md"
-    click SW "src/Axinyp.Wpf.Hosting.Wpf/CLAUDE.md"
+    click SA "src/Axinyp.AppFramework.Abstractions/CLAUDE.md"
+    click SH "src/Axinyp.AppFramework/CLAUDE.md"
+    click SW "src/Axinyp.AppFramework.Wpf/CLAUDE.md"
     click SC "src/WhiteBoard.Client/CLAUDE.md"
     click LS "legacy/src/WhiteBoard.Core/CLAUDE.md"
     click LT "legacy/tests/WhiteBoard.Core.Tests/CLAUDE.md"
-    click TH "tests/Axinyp.Wpf.Hosting.Tests/CLAUDE.md"
-    click TW "tests/Axinyp.Wpf.Hosting.Wpf.Tests/CLAUDE.md"
+    click TH "tests/Axinyp.AppFramework.Tests/CLAUDE.md"
+    click TW "tests/Axinyp.AppFramework.Wpf.Tests/CLAUDE.md"
     click TC "tests/WhiteBoard.Client.Tests/CLAUDE.md"
     click TS "tests/StellarDraw.Axinyp.Spike.Tests/CLAUDE.md"
 ```
@@ -48,12 +48,12 @@ graph TD
 
 | 范围 | 模块 | 模块说明 |
 |---|---|---|
-| 活跃框架 | Hosting 稳定契约 | [`src/Axinyp.Wpf.Hosting.Abstractions`](src/Axinyp.Wpf.Hosting.Abstractions/CLAUDE.md) |
-| 活跃框架 | Generic Host、模块、插件、设置、本地化 | [`src/Axinyp.Wpf.Hosting`](src/Axinyp.Wpf.Hosting/CLAUDE.md) |
-| 活跃框架 | WPF presentation | [`src/Axinyp.Wpf.Hosting.Wpf`](src/Axinyp.Wpf.Hosting.Wpf/CLAUDE.md) |
+| 活跃框架 | Hosting 稳定契约 | [`src/Axinyp.AppFramework.Abstractions`](src/Axinyp.AppFramework.Abstractions/CLAUDE.md) |
+| 活跃框架 | Generic Host、模块、插件、设置、本地化 | [`src/Axinyp.AppFramework`](src/Axinyp.AppFramework/CLAUDE.md) |
+| 活跃框架 | WPF presentation | [`src/Axinyp.AppFramework.Wpf`](src/Axinyp.AppFramework.Wpf/CLAUDE.md) |
 | 活跃应用 | Client Shell | [`src/WhiteBoard.Client`](src/WhiteBoard.Client/CLAUDE.md) |
 | 样例 / 消费者 | BasicHost、最小消费、Axinyp Spike | [`samples/BasicHost`](samples/BasicHost/CLAUDE.md)、[`consumer-smoke`](consumer-smoke/CLAUDE.md)、[`Spike`](consumers/StellarDraw.Axinyp.Spike/CLAUDE.md) |
-| 活跃测试 | Hosting、WPF、Client、Spike、TestSupport | [`tests/`](tests/Axinyp.Wpf.Hosting.Tests/CLAUDE.md) |
+| 活跃测试 | Hosting、WPF、Client、Spike、TestSupport | [`tests/`](tests/Axinyp.AppFramework.Tests/CLAUDE.md) |
 | 冻结基线 | AI、Contracts、Contracts.Wpf、Core、Host.Demo | [`legacy/src/`](legacy/src/WhiteBoard.Core/CLAUDE.md) |
 | 冻结基线 | Mcp.Core、McpHost、Plugin、Protocol、UI | [`legacy/src/`](legacy/src/WhiteBoard.Mcp.Core/CLAUDE.md) |
 | 冻结测试 | AI、Core、Host.Demo、Protocol、UI | [`legacy/tests/`](legacy/tests/WhiteBoard.Core.Tests/CLAUDE.md) |
@@ -78,9 +78,9 @@ graph TD
 ```
 StellarDraw/
 ├── src/                              活跃演进代码
-│   ├── Axinyp.Wpf.Hosting.Abstractions/  框架稳定契约层
-│   ├── Axinyp.Wpf.Hosting/               框架：Generic Host/模块/插件/设置/本地化
-│   ├── Axinyp.Wpf.Hosting.Wpf/           框架：窗口/导航/对话框/主题/WPF 本地化
+│   ├── Axinyp.AppFramework.Abstractions/  框架稳定契约层
+│   ├── Axinyp.AppFramework/               框架：Generic Host/模块/插件/设置/本地化
+│   ├── Axinyp.AppFramework.Wpf/           框架：窗口/导航/对话框/主题/WPF 本地化
 │   └── WhiteBoard.Client/                正式 Client Shell（业务回接进行中）
 ├── legacy/                           冻结的白板基线（只读参考，CI 持续验证）
 │   ├── src/WhiteBoard.*/                 领域/渲染/AI/MCP/插件/Demo 宿主
@@ -89,7 +89,7 @@ StellarDraw/
 ├── consumers/StellarDraw.Axinyp.Spike/   包边界消费者验证
 ├── samples/BasicHost/                    框架样例
 └── tests/                            活跃代码测试
-    ├── Axinyp.Wpf.Hosting(.Wpf).Tests/
+    ├── Axinyp.AppFramework(.Wpf).Tests/
     ├── WhiteBoard.Client.Tests/
     ├── StellarDraw.Axinyp.Spike.Tests/
     └── TestSupport/
@@ -113,9 +113,9 @@ StellarDraw/
 
 | 文件 | 职责 |
 |------|------|
-| `src/Axinyp.Wpf.Hosting/Extensions/HostApplicationBuilderExtensions.cs` | 框架入口：AddModule / AddStartupPlugins / BuildModularHost |
-| `src/Axinyp.Wpf.Hosting.Wpf/Internal/NavigationService.cs` | 区域导航（门闩串行化 + 重入检测） |
-| `src/Axinyp.Wpf.Hosting.Wpf/Internal/WindowManager.cs` | 窗口生命周期与 DI scope 管理 |
+| `src/Axinyp.AppFramework/Extensions/HostApplicationBuilderExtensions.cs` | 框架入口：AddModule / AddStartupPlugins / BuildModularHost |
+| `src/Axinyp.AppFramework.Wpf/Internal/NavigationService.cs` | 区域导航（门闩串行化 + 重入检测） |
+| `src/Axinyp.AppFramework.Wpf/Internal/WindowManager.cs` | 窗口生命周期与 DI scope 管理 |
 | `src/WhiteBoard.Client/App.xaml.cs` | Client 宿主入口（协调停机模式） |
 | `legacy/src/WhiteBoard.Core/Domain/WhiteboardSession.cs` | Session 主入口，操作经执行器串行化 |
 | `legacy/src/WhiteBoard.Core/Domain/SpatialIndex.cs` | R\*Tree 空间索引，HitTest / LassoSelect |
@@ -130,8 +130,8 @@ StellarDraw/
 
 ```bash
 # 基础设施（Axinyp 三层 + BasicHost + 框架测试）
-dotnet build Axinyp.Wpf.Hosting.slnx
-dotnet test Axinyp.Wpf.Hosting.slnx
+dotnet build Axinyp.AppFramework.slnx
+dotnet test Axinyp.AppFramework.slnx
 
 # 白板主线（Client + Client.Tests + frozen legacy 全景）
 dotnet build WhiteBoard.slnx

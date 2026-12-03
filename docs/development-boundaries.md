@@ -2,7 +2,7 @@
 
 ## 目的
 
-`Axinyp.Wpf.Hosting` 是后续唯一演进的基础设施主线。白板是第一个真实消费者，用来验证框架的宿主、模块、WPF 表示层、生命周期和包边界；白板领域能力不是框架能力。
+`Axinyp.AppFramework` 是后续唯一演进的基础设施主线。白板是第一个真实消费者，用来验证框架的宿主、模块、WPF 表示层、生命周期和包边界；白板领域能力不是框架能力。
 
 本策略防止在同一历史仓库和共享 worktree 中，将框架演进、旧白板功能迭代和临时迁移代码混入同一个提交。
 
@@ -12,9 +12,9 @@
 
 ```text
 src/                     只包含活跃演进代码
-  Axinyp.Wpf.Hosting.Abstractions/
-  Axinyp.Wpf.Hosting/
-  Axinyp.Wpf.Hosting.Wpf/
+  Axinyp.AppFramework.Abstractions/
+  Axinyp.AppFramework/
+  Axinyp.AppFramework.Wpf/
   WhiteBoard.Client/     正式 Client Shell（唯一正式 Product Document Mode）
   WhiteBoard.Legacy.Compatibility/
                          独立兼容验证与迁移基础设施，不进入正式 Client 启动链
@@ -32,7 +32,7 @@ samples/                 框架样例
 解决方案分工：
 
 ```text
-Axinyp.Wpf.Hosting.slnx                   Axinyp 基础设施、BasicHost 与框架测试
+Axinyp.AppFramework.slnx                   Axinyp 基础设施、BasicHost 与框架测试
 WhiteBoard.slnx                           白板 Client、Client 测试及 frozen legacy 全景
 StellarDraw.slnx                           基础设施 + 白板的联合开发视图
 legacy/StellarDraw.Legacy.slnx             冻结基线及其全部测试
@@ -45,7 +45,7 @@ consumer-smoke / consumers/StellarDraw.Axinyp.Spike
 以下路径可以承载 Axinyp 框架、样例、消费者验证、测试、文档和工程化改动：
 
 ```text
-Axinyp.Wpf.Hosting.slnx
+Axinyp.AppFramework.slnx
 WhiteBoard.slnx
 StellarDraw.slnx
 Directory.Build.props
@@ -56,14 +56,14 @@ docs/
 samples/
 consumer-smoke/
 consumers/
-src/Axinyp.Wpf.Hosting.Abstractions/
-src/Axinyp.Wpf.Hosting/
-src/Axinyp.Wpf.Hosting.Wpf/
+src/Axinyp.AppFramework.Abstractions/
+src/Axinyp.AppFramework/
+src/Axinyp.AppFramework.Wpf/
 src/WhiteBoard.Client/
 src/WhiteBoard.Legacy.Compatibility/
 tests/WhiteBoard.Legacy.Compatibility.Tests/
-tests/Axinyp.Wpf.Hosting.Tests/
-tests/Axinyp.Wpf.Hosting.Wpf.Tests/
+tests/Axinyp.AppFramework.Tests/
+tests/Axinyp.AppFramework.Wpf.Tests/
 tests/StellarDraw.Axinyp.Spike.Tests/
 tests/WhiteBoard.Client.Tests/
 tests/TestSupport/
@@ -117,7 +117,7 @@ CI 必须持续运行 `legacy/StellarDraw.Legacy.slnx` 的全部测试，保证�
 
 每个框架变更至少应完成：
 
-1. `Axinyp.Wpf.Hosting.slnx` 的独立 restore、build、test；
+1. `Axinyp.AppFramework.slnx` 的独立 restore、build、test；
 2. Release pack 后由 `consumer-smoke` 在本地包源 clean restore/build；
 3. 对公开 API、插件加载或 WPF 生命周期改动补充框架级测试与文档；
 4. `StellarDraw.Axinyp.Spike.Tests` 的默认回归验证参数边界、Shell 激活和共享 compatibility host；标记为 `LegacyCompatibility` 的测试必须由 CI 单独构建受信 legacy artifact 后运行，并通过 `STELLARDRAW_TRUSTED_LEGACY_PLUGIN` 注入绝对 DLL 路径。未提供该变量时，该 smoke 不加载任何 artifact；它不能让 Axinyp solution 或公共包依赖冻结插件；

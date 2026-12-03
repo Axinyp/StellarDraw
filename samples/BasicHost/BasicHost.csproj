@@ -4,9 +4,9 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
-    <RootNamespace>Axinyp.Wpf.Hosting.Samples.BasicHost</RootNamespace>
-    <AssemblyName>Axinyp.Wpf.Hosting.Samples.BasicHost</AssemblyName>
-    <StartupObject>Axinyp.Wpf.Hosting.Samples.BasicHost.App</StartupObject>
+    <RootNamespace>Axinyp.AppFramework.Samples.BasicHost</RootNamespace>
+    <AssemblyName>Axinyp.AppFramework.Samples.BasicHost</AssemblyName>
+    <StartupObject>Axinyp.AppFramework.Samples.BasicHost.App</StartupObject>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,8 +15,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Axinyp.Wpf.Hosting\Axinyp.Wpf.Hosting.csproj" />
-    <ProjectReference Include="..\..\src\Axinyp.Wpf.Hosting.Wpf\Axinyp.Wpf.Hosting.Wpf.csproj" />
+    <ProjectReference Include="..\..\src\Axinyp.AppFramework\Axinyp.AppFramework.csproj" />
+    <ProjectReference Include="..\..\src\Axinyp.AppFramework.Wpf\Axinyp.AppFramework.Wpf.csproj" />
   </ItemGroup>
 
 </Project>

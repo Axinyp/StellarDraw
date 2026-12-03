@@ -1,20 +1,20 @@
-# Axinyp.Wpf.Hosting 包说明
+# Axinyp.AppFramework 包说明
 
-Axinyp.Wpf.Hosting 是基于 Microsoft Generic Host、Microsoft DI 和 WPF 的可复用应用基础设施。仓库同时维护 StellarDraw 白板产品，但白板业务不属于这些包的公共 API。
+Axinyp.AppFramework 是基于 Microsoft Generic Host、Microsoft DI 和 WPF 的可复用应用基础设施。仓库同时维护 StellarDraw 白板产品，但白板业务不属于这些包的公共 API。
 
 ## 包关系
 
 ```text
-Axinyp.Wpf.Hosting.Abstractions
+Axinyp.AppFramework.Abstractions
         ↓
-Axinyp.Wpf.Hosting
+Axinyp.AppFramework
         ↓
-Axinyp.Wpf.Hosting.Wpf
+Axinyp.AppFramework.Wpf
 ```
 
-- `Axinyp.Wpf.Hosting.Abstractions`：稳定的模块、生命周期、设置、本地化和 WPF 契约。
-- `Axinyp.Wpf.Hosting`：Generic Host 模块装配、生命周期、启动期插件发现、设置和本地化实现。
-- `Axinyp.Wpf.Hosting.Wpf`：Window、Region、Navigation、Dialog、Theme、本地化绑定和 WPF 应用生命周期实现。
+- `Axinyp.AppFramework.Abstractions`：稳定的模块、生命周期、设置、本地化和 WPF 契约。
+- `Axinyp.AppFramework`：Generic Host 模块装配、生命周期、启动期插件发现、设置和本地化实现。
+- `Axinyp.AppFramework.Wpf`：Window、Region、Navigation、Dialog、Theme、本地化绑定和 WPF 应用生命周期实现。
 
 ## 最小 WPF 接入
 

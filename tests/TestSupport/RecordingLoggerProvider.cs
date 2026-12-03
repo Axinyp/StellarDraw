@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-namespace Axinyp.Wpf.Hosting.TestSupport;
+namespace Axinyp.AppFramework.TestSupport;
 
 internal sealed class RecordingLoggerProvider : ILoggerProvider
 {

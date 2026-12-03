@@ -1,5 +1,5 @@
 using System.Windows;
-using Axinyp.Wpf.Hosting.Abstractions.Wpf;
+using Axinyp.AppFramework.Abstractions.Wpf;
 using Microsoft.Extensions.DependencyInjection;
 using WhiteBoard.Legacy.Compatibility.Internal;
 

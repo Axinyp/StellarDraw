@@ -3,14 +3,14 @@ using System.Resources;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Axinyp.Wpf.Hosting.Extensions;
-using Axinyp.Wpf.Hosting.Abstractions.Wpf;
-using Axinyp.Wpf.Hosting.Wpf;
-using Axinyp.Wpf.Hosting.Wpf.Extensions;
-using Axinyp.Wpf.Hosting.Abstractions.Wpf.Themes;
-using Axinyp.Wpf.Hosting.Samples.BasicHost.ViewModels;
+using Axinyp.AppFramework.Extensions;
+using Axinyp.AppFramework.Abstractions.Wpf;
+using Axinyp.AppFramework.Wpf;
+using Axinyp.AppFramework.Wpf.Extensions;
+using Axinyp.AppFramework.Abstractions.Wpf.Themes;
+using Axinyp.AppFramework.Samples.BasicHost.ViewModels;
 
-namespace Axinyp.Wpf.Hosting.Samples.BasicHost;
+namespace Axinyp.AppFramework.Samples.BasicHost;
 
 /// <summary>
 /// 基础样例宿主入口。
@@ -45,22 +45,22 @@ public partial class App : Application
     {
         var builder = Host.CreateApplicationBuilder(args);
         builder.AddModularHosting();
-        builder.Services.AddJsonSettings(options => options.ApplicationName = "Axinyp.Wpf.Hosting.BasicHost");
+        builder.Services.AddJsonSettings(options => options.ApplicationName = "Axinyp.AppFramework.BasicHost");
         builder.Services.AddResxLocalization(options =>
         {
             options.DefaultCulture = CultureInfo.GetCultureInfo("zh-CN");
             options.SupportedCultures.Add(CultureInfo.GetCultureInfo("zh-CN"));
             options.SupportedCultures.Add(CultureInfo.GetCultureInfo("en-US"));
-            options.ResourceManagers.Add(new ResourceManager("Axinyp.Wpf.Hosting.Samples.BasicHost.Resources.Strings", typeof(App).Assembly));
+            options.ResourceManagers.Add(new ResourceManager("Axinyp.AppFramework.Samples.BasicHost.Resources.Strings", typeof(App).Assembly));
         });
         builder.Services.AddWpfPresentation();
         builder.Services.AddWpfLocalizationBindings();
         builder.Services.AddWpfThemes(options =>
         {
             options.Themes.Add(new ThemeDescriptor("light", "Light",
-                new Uri("pack://application:,,,/Axinyp.Wpf.Hosting.Samples.BasicHost;component/Themes/Light.xaml"), true));
+                new Uri("pack://application:,,,/Axinyp.AppFramework.Samples.BasicHost;component/Themes/Light.xaml"), true));
             options.Themes.Add(new ThemeDescriptor("dark", "Dark",
-                new Uri("pack://application:,,,/Axinyp.Wpf.Hosting.Samples.BasicHost;component/Themes/Dark.xaml")));
+                new Uri("pack://application:,,,/Axinyp.AppFramework.Samples.BasicHost;component/Themes/Dark.xaml")));
         });
 
         // ViewModel 生命周期由业务决定；View 映射显式注册且 View 始终保持 transient。

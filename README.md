@@ -1,4 +1,4 @@
-# Axinyp.Wpf.Hosting
+# Axinyp.AppFramework
 
 基于 **Microsoft Generic Host + Microsoft DI + CommunityToolkit.Mvvm** 的通用 WPF 应用基础设施。
 
@@ -17,12 +17,12 @@
 仓库维护两条主线，并提供三个活动 solution 视图和一个冻结基线 solution：
 
 ```text
-Axinyp.Wpf.Hosting.slnx  基础设施主线
-├── Axinyp.Wpf.Hosting.Abstractions
-├── Axinyp.Wpf.Hosting
-├── Axinyp.Wpf.Hosting.Wpf
+Axinyp.AppFramework.slnx  基础设施主线
+├── Axinyp.AppFramework.Abstractions
+├── Axinyp.AppFramework
+├── Axinyp.AppFramework.Wpf
 ├── samples/BasicHost
-└── tests/Axinyp.Wpf.Hosting(.Wpf).Tests
+└── tests/Axinyp.AppFramework(.Wpf).Tests
 
 WhiteBoard.slnx          白板产品主线
 ├── src/WhiteBoard.Client + tests/WhiteBoard.Client.Tests
@@ -37,7 +37,7 @@ legacy/StellarDraw.Legacy.slnx
 
 ## 分层说明
 
-### 1. Axinyp.Wpf.Hosting.Abstractions
+### 1. Axinyp.AppFramework.Abstractions
 
 这是整个框架的“稳定类型身份边界”。
 
@@ -57,7 +57,7 @@ legacy/StellarDraw.Legacy.slnx
 - WPF Region / Navigation / Dialog / Theme 的默认实现；
 - 各种“只对当前实现有意义”的内部辅助类型。
 
-### 2. Axinyp.Wpf.Hosting
+### 2. Axinyp.AppFramework
 
 负责非 WPF 宿主能力的默认实现，包括：
 
@@ -66,7 +66,7 @@ legacy/StellarDraw.Legacy.slnx
 - JSON 设置存储；
 - 基于 `ResourceManager` 的本地化服务。
 
-### 3. Axinyp.Wpf.Hosting.Wpf
+### 3. Axinyp.AppFramework.Wpf
 
 负责 WPF 表示层默认实现，包括：
 
@@ -85,7 +85,7 @@ legacy/StellarDraw.Legacy.slnx
 - 模块在构建前收集、排序、校验，并在启动时统一初始化、启动、停止；
 - 启动期插件只承诺“构建前发现与加载”，不误导为运行时热插拔；
 - 插件代码被视为受信任代码，`AssemblyLoadContext` 只提供依赖隔离，不是安全沙箱；
-- 公共类型身份统一收敛到 `Axinyp.Wpf.Hosting.Abstractions`；
+- 公共类型身份统一收敛到 `Axinyp.AppFramework.Abstractions`；
 - 线程、生命周期、资源释放等关键逻辑必须写清楚中文注释。
 
 插件系统当前边界与未来演进设计见 [`docs/plugin-system-design.md`](docs/plugin-system-design.md)。当前设计评审完成前，不新增 runtime load/unload、hot-reload 或 WPF catalog runtime refresh API。
@@ -166,7 +166,7 @@ consumer-smoke/
 这些内容已经进一步写入：
 
 - `docs/architecture.md`
-- `src/Axinyp.Wpf.Hosting.Wpf/DESIGN.md`
+- `src/Axinyp.AppFramework.Wpf/DESIGN.md`
 - `docs/plugin-system-design.md`
 
 后续应当采用“业务回接 -> 暴露问题 -> 文档记录 -> 回归修正”的节奏，而不是继续脱离业务做空转式抽象。
@@ -175,7 +175,7 @@ consumer-smoke/
 
 当前仓库处于“双主线、渐进回接”阶段：
 
-1. Axinyp 三层基础设施已独立维护，并由 `Axinyp.Wpf.Hosting.slnx` 验证；
+1. Axinyp 三层基础设施已独立维护，并由 `Axinyp.AppFramework.slnx` 验证；
 2. StellarDraw/WhiteBoard 通过 `WhiteBoard.slnx` 和 `StellarDraw.slnx` 作为真实产品消费者演进；
 3. legacy 白板仍是冻结的行为参考，由 `legacy/StellarDraw.Legacy.slnx` 持续验证；
 4. `WhiteBoard.Client` 已接入 Axinyp Shell，但白板视图仍由独立 legacy plugin bridge 承载；

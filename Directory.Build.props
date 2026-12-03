@@ -10,8 +10,8 @@
     <Authors>Axinyp</Authors>
     <Company>Axinyp</Company>
     <RepositoryType>git</RepositoryType>
-    <RepositoryUrl>https://github.com/Axinyp/Axinyp.Wpf.Hosting</RepositoryUrl>
-    <PackageProjectUrl>https://github.com/Axinyp/Axinyp.Wpf.Hosting</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Axinyp/Axinyp.AppFramework</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/Axinyp/Axinyp.AppFramework</PackageProjectUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>

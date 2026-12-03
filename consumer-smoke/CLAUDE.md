@@ -3,7 +3,7 @@
 # consumer-smoke
 
 ## 模块职责
-本地 NuGet 包消费验证项目，模拟离开源码 `ProjectReference` 的外部 WPF 消费者，验证 `Axinyp.Wpf.Hosting` 与 `Axinyp.Wpf.Hosting.Wpf` 包的恢复、编译和最小装配。
+本地 NuGet 包消费验证项目，模拟离开源码 `ProjectReference` 的外部 WPF 消费者，验证 `Axinyp.AppFramework` 与 `Axinyp.AppFramework.Wpf` 包的恢复、编译和最小装配。
 
 ## 入口与关键符号
 - `App.xaml.cs`：仅引用包，构建模块化 Host，通过 `WpfApplicationLifecycle.RunAsync` 注册主题/本地化/View 并启动窗口；不重复实现 OnExit Host 释放。

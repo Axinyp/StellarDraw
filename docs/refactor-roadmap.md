@@ -9,7 +9,7 @@ StellarDraw 同时承担两条主线：
 
 三 个活动 solution 提供不同视图：
 
-- `Axinyp.Wpf.Hosting.slnx`：基础设施、BasicHost 和框架测试。
+- `Axinyp.AppFramework.slnx`：基础设施、BasicHost 和框架测试。
 - `WhiteBoard.slnx`：活跃 Client、Client 测试以及 frozen legacy 源/测试。
 - `StellarDraw.slnx`：上述两条主线的联合开发视图。
 
@@ -34,7 +34,7 @@ StellarDraw 同时承担两条主线：
 
 ### P2：可选 Axinyp Shell
 
-以独立的 `Axinyp.Wpf.Shell.Abstractions`、`Axinyp.Wpf.Shell` 和 `ModularShell` sample 提供 workspace/menu/toolbar/status/settings/command contracts 及可替换 renderer。`Hosting.Wpf` 保持通用底座，不塞入产品视觉策略，不承诺 runtime hot reload。
+以独立的 `Axinyp.AppFramework.Shell.Abstractions`、`Axinyp.AppFramework.Shell` 和 `ModularShell` sample 提供 workspace/menu/toolbar/status/settings/command contracts 及可替换 renderer。`Hosting.Wpf` 保持通用底座，不塞入产品视觉策略，不承诺 runtime hot reload。
 
 ### P3：白板产品 Application 回接
 
