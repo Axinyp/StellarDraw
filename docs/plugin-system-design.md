@@ -27,7 +27,7 @@
 6. 将模块回灌到宿主的 Build 前模块装配流程；
 7. Host Dispose 时反向释放插件句柄并调用 `AssemblyLoadContext.Unload()`。
 
-当前公共 `PluginManifest` 包含 `Id`、`Version`、`EntryAssembly`、插件 ID 字符串列表 `Dependencies`，以及逻辑 key → 插件目录内相对路径的 `Resources` 清单。`Resources` 在发现阶段校验（空 key/路径、完全重名与大小写重复 key、绝对路径、`..` 越界、文件不存在、路径经过符号链接/目录联接都拒绝整个插件），运行时只经 `IResourceProvider` 取值。当前 `StartupPluginLoadContext` 会共享 Abstractions 以及显式配置的 Microsoft/宿主契约程序集；实现包不应作为默认共享边界。
+当前公共 `PluginManifest` 包含 `Id`、`Version`、`EntryAssembly`、插件 ID 字符串列表 `Dependencies`、逻辑 key → 插件目录内相对路径的 `Resources` 清单，以及 `SchemaVersion`（缺省按 1）、`Runtime`（缺省 `dotnet-inprocess`）和 `ProtocolVersion`（正整数，可选）字段。`Resources` 在发现阶段校验（空 key/路径、完全重名与大小写重复 key、绝对路径、`..` 越界、文件不存在、路径经过符号链接/目录联接都拒绝整个插件），运行时只经 `IResourceProvider` 取值。发现阶段还执行 schema 与执行形态策略：未知 schema 版本、非 `dotnet-inprocess` 的 `runtime`、以及未知顶层字段都按 `ManifestUnsupported` 拒绝整个插件；语法无效或字段类型错误按 `ManifestInvalid` 拒绝。当前 `StartupPluginLoadContext` 会共享 Abstractions 以及显式配置的 Microsoft/宿主契约程序集；实现包不应作为默认共享边界。
 
 当前运行时不保存“可重新加载”的插件状态机，也没有对真实 DLL fixture、程序集解析、ALC 弱引用回收或 WPF 引用链清理建立完整验收。因此，当前测试通过只能证明启动期发现和安全跳过失败插件，不代表插件可以运行时卸载。
 
@@ -37,13 +37,15 @@
 
 现有 `PluginLoadFailureKind` 已能区分以下类别：
 
-- `ManifestMissing` / `ManifestInvalid`；
+- `ManifestMissing` / `ManifestInvalid` / `ManifestUnsupported`；
 - `DuplicatePluginId`；
 - `MissingDependency` / `DependencyCycle` / `DependencyFailed`；
 - `EntryAssemblyMissing`；
 - `AssemblyLoadFailed`；
 - `ModuleDiscoveryFailed`；
 - `ModuleActivationFailed`。
+
+枚举成员已显式赋值，新类别只能追加到末尾：既有类别可能已被旧消费者编译为数值，中间插入会改变其判定分支和数值持久化结果。`schemaVersion` 的判定先于 v1 强类型绑定，未知 schema 不会因未来字段结构变化而被误报为 `ManifestInvalid`。
 
 公共 `PluginLoadFailure` 和 metadata 只保留安全消息、诊断上下文、异常类型名等值类型或字符串信息；原始 `Exception` 只交给 `ILogger`，不能进入 catalog、UI 或长期缓存。
 
@@ -84,6 +86,8 @@
   "id": "axinyp.example.editor",
   "version": "1.2.0",
   "entryAssembly": "Axinyp.Example.Editor.dll",
+  "runtime": "dotnet-inprocess",
+  "protocolVersion": 1,
   "dependencies": [
     {
       "id": "axinyp.example.shared",
@@ -110,7 +114,9 @@
 
 字段规则：
 
-- `schemaVersion` 必须是受支持的正整数；未知 schema 版本拒绝加载，并返回稳定的 `ManifestUnsupported` 诊断；
+- `schemaVersion` 必须是受支持的正整数；未知 schema 版本拒绝加载，并返回稳定的 `ManifestUnsupported` 诊断；缺省时按 v1 处理（兼容现有清单）；
+- `runtime` 当前只接受 `dotnet-inprocess`；`process` / `metadata` / `webview` 在实现前一律按 `ManifestUnsupported` 拒绝，`webview` 同时是保留值；
+- `protocolVersion` 存在时必须是正整数，当前只做校验与透传，不做协议协商；贡献协议生效前它不代表任何已承诺的 IPC 兼容性；
 - `id` 使用规范化的小写、稳定前缀和点分段格式；比较时按规范化值处理，日志保留安全的规范化 ID；
 - `version` 和依赖 `versionRange` 使用明确的 SemVer 语义，禁止将任意字符串比较当作版本排序；
 - `entryAssembly` 只能是插件目录内的相对 managed assembly 文件名，禁止绝对路径、`..` 越界和隐式搜索；

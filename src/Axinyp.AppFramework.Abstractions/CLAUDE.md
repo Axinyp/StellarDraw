@@ -9,7 +9,7 @@
 - 项目：`Axinyp.AppFramework.Abstractions.csproj`，多目标 `net10.0` 与 `net10.0-windows`。
 - 模块契约：`IModule`、`IAsyncModuleLifecycle`、`IModuleCatalog`、`ModuleDescriptor`、`ModuleContext`。
 - 生命周期与启动：`IApplicationLifetime`、`ApplicationState`、`IApplicationLifetimeAware`、`IStartupTask`。
-- 插件：`IPluginCatalog`、`PluginManifest`、`PluginDescriptor`、`PluginLoadFailure`、`PluginLoadFailureKind`。
+- 插件：`IPluginCatalog`、`PluginManifest`、`PluginDescriptor`、`PluginLoadFailure`、`PluginLoadFailureKind`、`IResourceProvider`、`IPluginResourceCatalog`。
 - WPF 契约：`IWindowManager`、`IRegionManager`、`INavigationService`、`IDialogService`、`IUiDispatcher`、`IViewLocator`、`IThemeService`。
 
 ## 依赖与配置

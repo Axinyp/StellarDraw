@@ -9,7 +9,7 @@ Generic Host 的非 WPF 默认实现：Build 前模块收集与拓扑排序、�
 - `Extensions/HostApplicationBuilderExtensions.cs`：`AddModularHosting`、`AddModule`、`BuildModularHost`，是模块世界进入运行时世界的唯一入口。
 - `Internal/ModuleRegistry.cs`、`ModuleGraphSorter.cs`：收集、重复校验、缺失依赖检查和稳定排序。
 - `Internal/FrameworkHostedLifecycleService.cs`：Initialize → startup tasks → Start，停止/失败时反向清理，并发布框架 EventId 1000–1032。
-- `Internal/Plugins/StartupPluginDiscoverer.cs`：读取 `plugin.json`、校验依赖、加载模块并生成安全失败结果。
+- `Internal/Plugins/StartupPluginDiscoverer.cs`：读取 `plugin.json`（含 `schemaVersion`/`runtime`/`protocolVersion` 与未知顶层字段策略）、校验依赖与资源清单、加载模块并生成安全失败结果。
 - `Internal/Plugins/StartupPluginLoadContext.cs`、`StartupPluginRuntime.cs`：隔离加载和 Host 释放时卸载；仅是依赖隔离，不是安全沙箱。
 - `Settings/JsonSettingsStore.cs`：带键名敏感段拒绝、临时文件原子替换、损坏文件隔离和 I/O 降级的偏好存储。
 

@@ -58,7 +58,8 @@
 │ 插件运行时（启动期，受信任代码）                                          │
 │ StartupPluginLoadContext：collectible ALC + AssemblyDependencyResolver   │
 │ 共享 Abstractions；模块回灌构建期装配                                     │
-│ 规划：每插件独立 ServiceProvider；manifest 增加 runtime 与进程/元数据形态 │
+│ manifest runtime/protocolVersion 已解析（仅 dotnet-inprocess）             │
+│ 规划：每插件独立 ServiceProvider；process/metadata 形态                    │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -70,7 +71,7 @@
 | 应用生命周期由接口封装 | `IApplicationLifetime`（状态机）、`IApplicationLifetimeAware`、`IAsyncModuleLifecycle`、`IStartupTask`；启停由 `WpfApplicationLifecycle` 统一编排 | 已落地 |
 | 界面与业务 MVVM 解耦 | ViewModel 只持有产品 DTO；业务只经产品 Facade 访问；legacy 类型、插件句柄和 WPF 对象不跨越边界 | 已落地（正式 Client 主链路） |
 | 资源独立接口装载 | 主题经 `IThemeService` 以资源字典描述符装载，本地化经 `ILocalizationService`；UI 贡献只提供 key；插件资源经 `IPluginResourceCatalog`/`IResourceProvider` 按清单 key 取值 | 部分落地：插件资源清单已接入启动期内进程；UI 贡献 key 化与 Process IPC 见「已确认的演进项 2」 |
-| 插件独立隔离，不强依赖语言 | collectible ALC + `AssemblyDependencyResolver` 做依赖隔离；manifest 目前只认入口程序集 | 隔离已落地；语言中立未落地，边界见「已确认的演进项 3」 |
+| 插件独立隔离，不强依赖语言 | collectible ALC + `AssemblyDependencyResolver` 做依赖隔离；manifest 已有 `runtime`/`protocolVersion`，但仅支持 `dotnet-inprocess` | 隔离已落地；语言中立未落地，边界见「已确认的演进项 3」 |
 
 两条生命周期必须分开理解：实例的创建、共享与释放由 DI 的 Singleton / Scoped / Transient 和 scope 释放决定；应用级顺序只由 `IApplicationLifetime` 与框架启停编排推进，业务代码不得自行改变状态。
 
@@ -84,7 +85,7 @@
 
 ## 已确认的演进项
 
-下面三项是让四原则完整覆盖插件面的必要改动，方向已确认；第 1、2 项已有启动期子集落地（见各自进度），其余部分仍未实现。未实现部分不得作为现有能力对外说明。
+下面三项是让四原则完整覆盖插件面的必要改动，方向已确认；第 1、2 项已有启动期子集落地，第 3 项的 schema 与执行形态字段已接入启动期解析（见各自进度），其余部分仍未实现。未实现部分不得作为现有能力对外说明。
 
 ### 1. 插件级 DI：独立 `ServiceProvider`
 
@@ -108,6 +109,7 @@
 - 宿主只依赖「贡献协议 + IPC schema」；`runtime=dotnet-inprocess` 的 .NET ALC 只是其中一种实现，不是插件模型本身。
 - 该项属于 Phase 5，必须与插件生命周期状态机一起设计；完成前不得宣称插件系统已语言中立。
 - `process` 提供崩溃与运行时隔离，不是 OS 级安全沙箱；安全沙箱属于执行面，见上文「三条隔离面」。
+- **进度（2026-12-03）**：清单 schema 与执行形态字段已接入启动期。`schemaVersion` 缺省按 1，未知版本、非 `dotnet-inprocess` 的 `runtime`、未知顶层字段均按 `ManifestUnsupported` 拒绝单个插件；`protocolVersion` 存在时必须是正整数，当前只校验与透传，不做协商；`PluginDescriptor` 暴露 `Runtime`/`ProtocolVersion` 供诊断与后续分流。`process`/`metadata`/`webview` 形态、贡献协议与 IPC schema 仍未实现，不得宣称语言中立。
 
 三项的契约细节分别对应 [`plugin-system-design.md`](plugin-system-design.md) 的 schema、共享程序集与 runtime lifecycle 章节。
 
@@ -512,7 +514,7 @@ Consumer 应向用户展示 public result 的安全消息和诊断代码；日�
 - 不引入额外第三方 IoC 容器；
 - 不默认使用命名约定扫描；
 - 启动期插件模块当前注册进宿主容器；插件级 scope 边界已接入，但插件级独立 `ServiceProvider` 与实例隔离见「已确认的演进项 1」，完成前不得宣称插件实例已隔离；
-- 插件清单当前有 `Id`、`Version`、`EntryAssembly`、依赖 ID 和 `Resources`（逻辑 key → 插件目录内相对路径，路径校验含链接拒绝）；`runtime` 与语言中立形态见「已确认的演进项 3」；
+- 插件清单当前有 `SchemaVersion`（缺省 1）、`Id`、`Version`、`EntryAssembly`、依赖 ID、`Resources`、`Runtime`（仅 `dotnet-inprocess`）与 `ProtocolVersion`（仅校验透传）；未知 schema、未知 runtime 与未知顶层字段按 `ManifestUnsupported` 拒绝；语言中立形态见「已确认的演进项 3」；
 - 执行沙箱与插件隔离解耦：当前不提供执行沙箱，ALC 不作为任何安全边界；
 - 非 WPF Shell（Avalonia / MAUI）仅保留边界，当前不实现；新增核心代码不得引用任何 UI 框架命名空间；
 - 当前不做任何线上包发布动作，只保留本地包与本地消费者验证能力；

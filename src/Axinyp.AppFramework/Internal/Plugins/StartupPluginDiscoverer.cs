@@ -16,6 +16,13 @@ internal static class StartupPluginDiscoverer
         AllowDuplicateProperties = false,
     };
 
+    // schema v1 的顶层字段白名单：拼写错误的扩展字段不得被静默忽略。
+    private static readonly HashSet<string> AllowedTopLevelFields = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Id", "Version", "EntryAssembly", "Dependencies", "Resources",
+        "SchemaVersion", "Runtime", "ProtocolVersion",
+    };
+
     public static (PluginCatalog Catalog, StartupPluginRuntime Runtime, IReadOnlyList<StartupPluginDiagnostic> Diagnostics)
         Discover(PluginDiscoveryOptions options)
     {
@@ -86,10 +93,39 @@ internal static class StartupPluginDiscoverer
 
         try
         {
-            var manifest = JsonSerializer.Deserialize<PluginManifest>(File.ReadAllText(manifestPath), JsonOptions);
+            var text = File.ReadAllText(manifestPath);
+            using (var document = JsonDocument.Parse(text))
+            {
+                if (document.RootElement.ValueKind != JsonValueKind.Object)
+                    return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid, "plugin.json 顶层必须是 JSON 对象。");
+
+                foreach (var property in document.RootElement.EnumerateObject())
+                {
+                    if (!AllowedTopLevelFields.Contains(property.Name))
+                        return Candidate.Fail(directory, PluginLoadFailureKind.ManifestUnsupported,
+                            $"plugin.json 包含未知顶层字段 '{property.Name}'。");
+                }
+
+                // schema 必须在按 v1 强类型反序列化之前判定：未来 schema 可能改变既有字段结构，
+                // 先绑定 v1 模型会把「未知 schema」误报成 ManifestInvalid。
+                if (ReadSchemaVersion(document.RootElement) is { } schemaVersion && schemaVersion != 1)
+                    return Candidate.Fail(directory, PluginLoadFailureKind.ManifestUnsupported,
+                        $"不支持 schemaVersion {schemaVersion}。");
+            }
+
+            var manifest = JsonSerializer.Deserialize<PluginManifest>(text, JsonOptions);
             if (manifest is null || string.IsNullOrWhiteSpace(manifest.Id) || string.IsNullOrWhiteSpace(manifest.Version)
                 || string.IsNullOrWhiteSpace(manifest.EntryAssembly))
                 return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid, "plugin.json 缺少 Id、Version 或 EntryAssembly。");
+            if (string.IsNullOrWhiteSpace(manifest.Runtime))
+                return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid,
+                    "runtime 不能为空。", manifest.Id, manifest.EntryAssembly);
+            if (!string.Equals(manifest.Runtime.Trim(), PluginManifest.DotNetInProcessRuntime, StringComparison.OrdinalIgnoreCase))
+                return Candidate.Fail(directory, PluginLoadFailureKind.ManifestUnsupported,
+                    $"runtime 必须是 {PluginManifest.DotNetInProcessRuntime}。", manifest.Id, manifest.EntryAssembly);
+            if (manifest.ProtocolVersion is { } protocolVersion && protocolVersion < 1)
+                return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid,
+                    "protocolVersion 必须是正整数。", manifest.Id, manifest.EntryAssembly);
             if (Path.IsPathRooted(manifest.EntryAssembly) || manifest.EntryAssembly.Contains("..")
                 || !string.Equals(Path.GetExtension(manifest.EntryAssembly), ".dll", StringComparison.OrdinalIgnoreCase))
                 return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid, "EntryAssembly 必须是插件目录内的 .dll 文件。", manifest.Id, manifest.EntryAssembly);
@@ -109,9 +145,11 @@ internal static class StartupPluginDiscoverer
         }
         catch (JsonException exception)
         {
+            // JsonReaderException 等派生类型是实现细节：公共诊断统一归到 JsonException，原始异常保留为内部异常。
+            var normalized = new JsonException("plugin.json 格式无效。", exception);
             var failure = CreateFailure(directory, null, PluginLoadFailureKind.ManifestInvalid,
-                "plugin.json 格式无效。", exception: exception);
-            diagnostics.Add(new StartupPluginDiagnostic(failure, exception));
+                "plugin.json 格式无效。", exception: normalized);
+            diagnostics.Add(new StartupPluginDiagnostic(failure, normalized));
             return new Candidate(directory, "", null, failure,
                 new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
         }
@@ -124,6 +162,21 @@ internal static class StartupPluginDiscoverer
             return new Candidate(directory, "", null, failure,
                 new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
         }
+    }
+
+    private static int? ReadSchemaVersion(JsonElement root)
+    {
+        foreach (var property in root.EnumerateObject())
+        {
+            // 非整数或类型错误的 schemaVersion 交由强类型反序列化判为 ManifestInvalid；
+            // 这里只负责识别「结构可读但版本不受支持」。
+            if (string.Equals(property.Name, "schemaVersion", StringComparison.OrdinalIgnoreCase)
+                && property.Value.ValueKind == JsonValueKind.Number
+                && property.Value.TryGetInt32(out var version))
+                return version;
+        }
+
+        return null;
     }
 
     private static bool TryReadResources(
@@ -352,7 +405,12 @@ internal static class StartupPluginDiscoverer
             }
 
             var descriptor = new PluginDescriptor(candidate.Manifest!.Id, candidate.Manifest.Version, candidate.Directory,
-                candidate.Manifest.EntryAssembly, candidate.Manifest.Dependencies, modules.Select(module => module.GetType().FullName ?? module.GetType().Name).ToList());
+                candidate.Manifest.EntryAssembly, candidate.Manifest.Dependencies,
+                modules.Select(module => module.GetType().FullName ?? module.GetType().Name).ToList())
+            {
+                Runtime = PluginManifest.DotNetInProcessRuntime,
+                ProtocolVersion = candidate.Manifest.ProtocolVersion,
+            };
             var handle = new StartupPluginLoadHandle(descriptor, context, modules,
                 new PluginLifecycleStateMachine(candidate.Manifest.Id));
             if (candidate.Resources.Count > 0)
