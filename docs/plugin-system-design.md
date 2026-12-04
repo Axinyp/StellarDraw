@@ -114,7 +114,7 @@
 
 字段规则：
 
-- `schemaVersion` 必须是受支持的正整数；未知 schema 版本拒绝加载，并返回稳定的 `ManifestUnsupported` 诊断；缺省时按 v1 处理（兼容现有清单）；
+- `schemaVersion` 必须是受支持的正整数；未知 schema 版本拒绝加载，并返回稳定的 `ManifestUnsupported` 诊断；缺省或显式 `null` 时按 v1 处理（兼容现有清单）；字符串、小数及超出 `Int32` 范围的数值均按 `ManifestInvalid` 拒绝；
 - `runtime` 当前只接受 `dotnet-inprocess`；`process` / `metadata` / `webview` 在实现前一律按 `ManifestUnsupported` 拒绝，`webview` 同时是保留值；
 - `protocolVersion` 存在时必须是正整数，当前只做校验与透传，不做协议协商；贡献协议生效前它不代表任何已承诺的 IPC 兼容性；
 - `id` 使用规范化的小写、稳定前缀和点分段格式；比较时按规范化值处理，日志保留安全的规范化 ID；

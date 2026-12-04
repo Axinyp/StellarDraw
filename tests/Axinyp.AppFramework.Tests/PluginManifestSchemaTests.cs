@@ -174,6 +174,40 @@ public sealed class PluginManifestSchemaTests : IDisposable
         Assert.Null(descriptor.ProtocolVersion);
     }
 
+    [Theory]
+    [InlineData("\"2\"")]
+    [InlineData("1.5")]
+    [InlineData("2147483648")]
+    [InlineData("-2147483649")]
+    [InlineData("true")]
+    public void Build_RejectsSchemaVersionWithInvalidType(string schemaVersionJson)
+    {
+        CreateLoadablePluginDirectory("bad-schema-type", $$"""
+        { "Id": "sample.bad-schema-type", "Version": "1.0.0", "EntryAssembly": "sample.dll", "schemaVersion": {{schemaVersionJson}} }
+        """);
+
+        var failure = BuildAndGetSingleFailure();
+
+        Assert.Equal(PluginLoadFailureKind.ManifestInvalid, failure.Kind);
+        Assert.Equal("plugin.discovery.ManifestInvalid", failure.Metadata?.DiagnosticCode);
+    }
+
+    [Fact]
+    public void Build_TreatsExplicitNullSchemaVersionAsUnspecified()
+    {
+        // JSON null 与字段缺省同义：按 v1 处理，不因显式 null 拒绝合法插件。
+        CreateLoadablePluginDirectory("null-schema", """
+        { "Id": "sample.null-schema", "Version": "1.0.0", "EntryAssembly": "sample.dll", "schemaVersion": null }
+        """);
+
+        using var host = BuildHost();
+        var catalog = host.Services.GetRequiredService<IPluginCatalog>();
+
+        Assert.Empty(catalog.Failures);
+        var plugin = Assert.Single(catalog.Plugins);
+        Assert.Equal(PluginManifest.DotNetInProcessRuntime, plugin.Runtime);
+    }
+
     private IHost BuildHost()
     {
         var builder = Host.CreateApplicationBuilder();
