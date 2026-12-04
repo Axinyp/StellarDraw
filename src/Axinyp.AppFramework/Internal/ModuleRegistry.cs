@@ -5,17 +5,18 @@ namespace Axinyp.AppFramework.Internal;
 /// <summary>Host 构建前暂存模块注册，确保能先计算完整依赖图再修改 DI 服务集合。</summary>
 internal sealed class ModuleRegistry
 {
-    private readonly List<IModule> _modules = [];
+    // 插件模块与宿主模块共享排序，但服务写入各自的插件容器，不进入宿主根集合。
+    private readonly List<(IModule Module, IServiceCollection? ServiceTarget)> _modules = [];
     private bool _faulted;
 
     public bool IsMaterialized { get; private set; }
 
-    public void Add(IModule module)
+    public void Add(IModule module, IServiceCollection? serviceTarget = null)
     {
         if (IsMaterialized)
             throw new InvalidOperationException("模块已完成装配，Host.Build 后不能再添加模块。");
 
-        _modules.Add(module);
+        _modules.Add((module, serviceTarget));
     }
 
     public IReadOnlyList<ModuleRegistration> Materialize(IServiceCollection services,
@@ -29,9 +30,9 @@ internal sealed class ModuleRegistry
             throw new InvalidOperationException("模块只能装配一次。");
 
         var pending = _modules.ToArray();
-        var registrations = pending.Select((module, index) => new ModuleRegistration(
-            module,
-            GetDescriptor(module),
+        var registrations = pending.Select((entry, index) => new ModuleRegistration(
+            entry.Module,
+            GetDescriptor(entry.Module),
             index)).ToList();
 
         // 依赖排序在写入服务集合之前完成：排序类异常（重复/缺依赖/环）不会污染 builder，可安全重试。
@@ -40,7 +41,10 @@ internal sealed class ModuleRegistry
         try
         {
             foreach (var registration in sorted)
-                registration.Module.ConfigureServices(services, configuration);
+            {
+                var target = pending[registration.RegistrationIndex].ServiceTarget ?? services;
+                registration.Module.ConfigureServices(target, configuration);
+            }
         }
         catch
         {

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using Axinyp.AppFramework.Internal;
+using Axinyp.AppFramework.Internal.Plugins;
 using Axinyp.AppFramework.Abstractions.Lifecycle;
 using Axinyp.AppFramework.Abstractions.Modules;
 
@@ -22,6 +23,7 @@ public static class HostingServiceCollectionExtensions
             sp => sp.GetRequiredService<ApplicationLifetime>());
         services.TryAddSingleton<IModuleCatalog>(new ModuleCatalog([]));
         services.TryAddSingleton<FrameworkStartupResult>();
+        services.TryAddSingleton(new PluginServiceRegistry());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, FrameworkHostedLifecycleService>());
         return services;
     }

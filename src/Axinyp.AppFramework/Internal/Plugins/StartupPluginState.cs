@@ -13,6 +13,7 @@ internal sealed class StartupPluginState : IDisposable
     private readonly List<PluginLoadFailure> _failures = [];
     private readonly List<StartupPluginDiagnostic> _diagnostics = [];
     private readonly HashSet<string> _pluginIds = new(StringComparer.OrdinalIgnoreCase);
+    private PluginServiceRegistry? _serviceRegistry;
 
     public IEnumerable<IModule> Modules => _runtimes.SelectMany(runtime => runtime.Modules);
 
@@ -23,12 +24,12 @@ internal sealed class StartupPluginState : IDisposable
     public IReadOnlyList<StartupPluginLoadHandle> AllHandles => _handles;
 
     /// <summary>
-    /// 并入一次发现结果，并返回本次被接受插件的模块集合。
+    /// 并入一次发现结果，并返回本次被接受插件的句柄集合。
     /// 多次 AddStartupPlugins 指向重叠目录时，同一插件 Id 只接受首个：
     /// 后到者记为 <see cref="PluginLoadFailureKind.DuplicatePluginId"/> 失败、模块不注册
     /// （其 ALC 仍由本状态在 Host Dispose 时统一卸载），避免服务被静默注册两遍。
     /// </summary>
-    public IReadOnlyList<IModule> Add(
+    public IReadOnlyList<StartupPluginLoadHandle> Add(
         PluginCatalog catalog,
         StartupPluginRuntime runtime,
         IEnumerable<StartupPluginDiagnostic> diagnostics)
@@ -57,7 +58,43 @@ internal sealed class StartupPluginState : IDisposable
             .Where(handle => !duplicateIds.Contains(handle.Descriptor.Id))
             .ToList();
         _acceptedHandles.AddRange(accepted);
-        return accepted.SelectMany(handle => handle.Modules).ToList();
+        return accepted;
+    }
+
+    /// <summary>
+    /// 宿主 Build 完成后为每个被接受句柄构建独立服务容器，并登记模块到容器的映射。
+    /// 任一容器构建失败时逆序释放已构建容器并上抛：此时宿主尚未启动，
+    /// 由外层装配失败路径负责释放 Host 与剩余插件资源。
+    /// </summary>
+    public void BuildServiceContainers(IServiceProvider hostServices, PluginServiceRegistry registry)
+    {
+        _serviceRegistry = registry;
+        var built = new List<StartupPluginLoadHandle>(_acceptedHandles.Count);
+        try
+        {
+            foreach (var handle in _acceptedHandles)
+            {
+                var container = handle.ModuleContainer
+                    ?? throw new InvalidOperationException($"插件 {handle.Descriptor.Id} 缺少服务注册收集器。");
+                handle.AttachPluginServices(container.Build(hostServices));
+                built.Add(handle);
+            }
+
+            registry.Populate(_acceptedHandles);
+        }
+        catch (Exception exception)
+        {
+            List<Exception>? failures = null;
+            foreach (var handle in built.AsEnumerable().Reverse())
+            {
+                var failure = handle.ReleasePluginServices();
+                if (failure is not null) (failures ??= []).Add(failure);
+            }
+
+            if (failures is not null)
+                throw new AggregateException("插件服务容器构建失败后的清理未完成。", [exception, .. failures]);
+            throw;
+        }
     }
 
     public IPluginCatalog CreateCatalog() => new PluginCatalog(_plugins, _failures);
@@ -104,6 +141,8 @@ internal sealed class StartupPluginState : IDisposable
             catch (Exception exception) { (failures ??= []).Add(exception); }
         }
         _runtimes.Clear();
+        _serviceRegistry?.Clear();
+        _serviceRegistry = null;
 
         if (failures is not null)
             throw new AggregateException("一个或多个插件运行时清理失败。", failures);

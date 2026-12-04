@@ -61,6 +61,21 @@ public static class HostApplicationBuilderExtensions
     }
 
     /// <summary>
+    /// 暂存一个模块，并把其 <c>ConfigureServices</c> 定向到插件专属服务集合。
+    /// 插件模块与宿主模块共享同一次依赖排序，但注册不会写入宿主根容器。
+    /// </summary>
+    internal static HostApplicationBuilder AddModuleWithServiceTarget(this HostApplicationBuilder builder,
+        IModule module, IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(module);
+        ArgumentNullException.ThrowIfNull(services);
+        GetOrCreateModuleRegistry(builder).Add(module, services);
+        GetOrCreateStagingMarker(builder.Services).StagedCount++;
+        return builder;
+    }
+
+    /// <summary>
     /// 完成模块装配并构建 Generic Host。
     /// 调用流程固定为：
     /// <list type="number">
@@ -98,6 +113,9 @@ public static class HostApplicationBuilderExtensions
             {
                 pluginState!.LogFailures(host.Services.GetRequiredService<ILoggerFactory>()
                     .CreateLogger("Axinyp.AppFramework.PluginDiscovery"));
+                // 插件服务容器必须在 Host 存活时构建：白名单服务取自宿主根容器，
+                // 构建失败会在内部逆序释放已建容器后上抛，落入外层装配失败清理。
+                pluginState.BuildServiceContainers(host.Services, GetPluginServiceRegistry(builder.Services));
                 var wrapper = new PluginAwareHost(host, pluginState);
                 host = null;
                 return wrapper;
@@ -144,5 +162,18 @@ public static class HostApplicationBuilderExtensions
         var marker = new ModuleStagingMarker();
         services.AddSingleton(marker);
         return marker;
+    }
+
+    private static PluginServiceRegistry GetPluginServiceRegistry(IServiceCollection services)
+    {
+        foreach (var descriptor in services)
+        {
+            if (descriptor.ServiceType == typeof(PluginServiceRegistry) &&
+                descriptor.ImplementationInstance is PluginServiceRegistry existing)
+                return existing;
+        }
+
+        // AddModularHosting 总会注册该单例；走到这里说明服务集合被外部改写，直接 fail-fast。
+        throw new InvalidOperationException("插件服务注册表尚未注册，无法完成宿主构建。");
     }
 }

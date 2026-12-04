@@ -59,7 +59,8 @@
 │ StartupPluginLoadContext：collectible ALC + AssemblyDependencyResolver   │
 │ 共享 Abstractions；模块回灌构建期装配                                     │
 │ manifest runtime/protocolVersion 已解析（仅 dotnet-inprocess）             │
-│ 规划：每插件独立 ServiceProvider；process/metadata 形态                    │
+│ 每插件独立 ServiceProvider（白名单转发 ILoggerFactory/IConfiguration 等） │
+│ 规划：process/metadata 形态                                               │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -67,7 +68,7 @@
 
 | 原则 | 当前落点 | 状态 |
 | --- | --- | --- |
-| 实例生命周期由 DI 封装 | 宿主单例、每个 View 独立 scope（`ViewCompositionFactory`）、构造注入；不引入第三方容器 | 已落地（宿主/视图级）；插件级 scope 已接入（注册未隔离），独立 `ServiceProvider` 见「已确认的演进项 1」 |
+| 实例生命周期由 DI 封装 | 宿主单例、每个 View 独立 scope（`ViewCompositionFactory`）、构造注入；不引入第三方容器 | 已落地（宿主/视图/插件级）；插件独立 `ServiceProvider` 已接入（注册隔离 + 白名单），见「已确认的演进项 1」 |
 | 应用生命周期由接口封装 | `IApplicationLifetime`（状态机）、`IApplicationLifetimeAware`、`IAsyncModuleLifecycle`、`IStartupTask`；启停由 `WpfApplicationLifecycle` 统一编排 | 已落地 |
 | 界面与业务 MVVM 解耦 | ViewModel 只持有产品 DTO；业务只经产品 Facade 访问；legacy 类型、插件句柄和 WPF 对象不跨越边界 | 已落地（正式 Client 主链路） |
 | 资源独立接口装载 | 主题经 `IThemeService` 以资源字典描述符装载，本地化经 `ILocalizationService`；UI 贡献只提供 key；插件资源经 `IPluginResourceCatalog`/`IResourceProvider` 按清单 key 取值 | 部分落地：插件资源清单已接入启动期内进程；UI 贡献 key 化与 Process IPC 见「已确认的演进项 2」 |
@@ -91,8 +92,8 @@
 
 - 每个插件拥有独立 `ServiceProvider`（根 scope），插件实例、单例与模块生命周期都由该容器持有。
 - 插件模块不再注册进宿主根容器；宿主侧只保留插件句柄、状态与贡献快照。
-- 卸载顺序固定为：停止接受新工作 → 释放插件 scope → 清理宿主侧引用 → `AssemblyLoadContext.Unload()` → 用诊断确认可收集。
-- **进度（2026-12-03）**：插件级 scope 生命周期已接入（每个被接受插件一个 scope，先于 `Disposed` 释放）；独立容器与注册隔离仍未实现，完成前不得宣称插件实例已隔离。
+- 卸载顺序固定为：停止接受新工作 → 释放插件服务容器 → 清理宿主侧引用 → `AssemblyLoadContext.Unload()` → 用诊断确认可收集。
+- **进度（2026-12-04）**：独立容器已接入。每个被接受插件拥有独立 `ServiceProvider`，模块 `ConfigureServices` 写入插件集合而不进入宿主根容器；白名单（`ILoggerFactory`、`ILogger<>`、`IConfiguration`、`IHostEnvironment`、`IHostApplicationLifetime`）契约由宿主独占：构建前剔除插件同名注册，再追加宿主实例；其所在程序集（含 `Logging.Abstractions`/`Hosting.Abstractions`）默认落入插件共享程序集边界；容器 `ValidateOnBuild` 在宿主构建阶段暴露缺失依赖，构建失败逆序回滚已建容器；插件模块 `ModuleContext.Services` 指向插件容器，插件 `IStartupTask` 在宿主任务之后执行，插件容器内 `IApplicationLifetimeAware` 继续收到状态回调。行为变化：宿主根容器不再能解析插件服务，插件之间互不可见。运行期插件 API、贡献快照与受控 GC 验证仍未实现。
 - 前置依赖：运行时插件生命周期状态机。不能只把现有 `StartupPluginRuntime.Dispose()` 包装成热卸载；目标生命周期见 [`plugin-system-design.md`](plugin-system-design.md) 第 6 节，Phase 1 状态机设计稿见 [`plugin-lifecycle-state-machine.md`](plugin-lifecycle-state-machine.md)。
 
 ### 2. 资源装载：`IResourceProvider` 与资源清单

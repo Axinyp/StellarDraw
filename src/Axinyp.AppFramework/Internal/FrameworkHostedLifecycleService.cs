@@ -1,7 +1,9 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Axinyp.AppFramework.Abstractions.Lifecycle;
 using Axinyp.AppFramework.Abstractions.Modules;
 using Axinyp.AppFramework.Abstractions.Startup;
+using Axinyp.AppFramework.Internal.Plugins;
 
 namespace Axinyp.AppFramework.Internal;
 
@@ -15,7 +17,8 @@ internal sealed class FrameworkHostedLifecycleService(
     IConfiguration configuration,
     IServiceProvider services,
     ILogger<FrameworkHostedLifecycleService> logger,
-    FrameworkStartupResult startupResult) : IHostedLifecycleService
+    FrameworkStartupResult startupResult,
+    PluginServiceRegistry pluginServiceRegistry) : IHostedLifecycleService, IDisposable
 {
     private static readonly EventId FrameworkStarting = new(1000, nameof(FrameworkStarting));
     private static readonly EventId FrameworkStarted = new(1001, nameof(FrameworkStarted));
@@ -31,6 +34,7 @@ internal sealed class FrameworkHostedLifecycleService(
 
     private readonly List<IAsyncModuleLifecycle> _initialized = [];
     private readonly List<IAsyncModuleLifecycle> _started = [];
+    private readonly List<(IApplicationLifetimeAware Component, EventHandler<ApplicationState> Handler)> _lifetimeSubscriptions = [];
     private bool _lifetimeAwareAttached;
 
     public Task StartingAsync(CancellationToken cancellationToken)
@@ -58,8 +62,12 @@ internal sealed class FrameworkHostedLifecycleService(
     {
         lifetime.MoveTo(ApplicationState.Stopped);
         logger.LogInformation(FrameworkStopped, "模块化宿主已进入 {ApplicationState} 状态。", ApplicationState.Stopped);
+        // 最后一次状态广播已结束：立即退订，解除 lifetime 对插件对象的强引用。
+        DetachLifetimeAwareServices();
         return Task.CompletedTask;
     }
+
+    public void Dispose() => DetachLifetimeAwareServices();
 
     private async Task StartFrameworkAsync(CancellationToken cancellationToken)
     {
@@ -81,7 +89,7 @@ internal sealed class FrameworkHostedLifecycleService(
             }
 
             stage = "StartupTask";
-            foreach (var task in services.GetServices<IStartupTask>())
+            foreach (var task in EnumerateStartupTasks())
             {
                 logger.LogInformation(StartupTaskExecuting, "正在执行启动任务 {StartupTaskType}。", task.GetType().FullName);
                 await task.ExecuteAsync(cancellationToken).ConfigureAwait(false);
@@ -105,13 +113,30 @@ internal sealed class FrameworkHostedLifecycleService(
             catch { /* 日志提供程序异常不得阻断回滚 */ }
 
             await StopInitializedModulesAfterFailedStartAsync().ConfigureAwait(false);
+            // 失败路径不会再进入 Stopped：在宿主释放插件容器前解除订阅，避免 lifetime 保留插件引用。
+            DetachLifetimeAwareServices();
             startupResult.RecordFailure(stage, ex.GetType().FullName ?? ex.GetType().Name);
             throw;
         }
     }
 
     private ModuleContext CreateContext(ModuleRegistration registration)
-        => new(registration, configuration, services);
+        => new(registration, configuration,
+            pluginServiceRegistry.ProviderFor(registration.Module) ?? services);
+
+    /// <summary>
+    /// 宿主注册的启动任务先执行，随后按插件登记顺序执行插件容器内的启动任务。
+    /// 插件任务失败与宿主任务同等处理：中断启动并进入回滚。
+    /// </summary>
+    private IEnumerable<IStartupTask> EnumerateStartupTasks()
+    {
+        foreach (var task in services.GetServices<IStartupTask>())
+            yield return task;
+
+        foreach (var container in pluginServiceRegistry.Containers)
+            foreach (var task in container.GetServices<IStartupTask>())
+                yield return task;
+    }
 
     /// <summary>
     /// 检测「模块经 AddModule/AddStartupPlugins 暂存、宿主却由 builder.Build() 直接构建」的误用：
@@ -126,16 +151,47 @@ internal sealed class FrameworkHostedLifecycleService(
                 "请改用 builder.BuildModularHost() 构建宿主。");
     }
 
+    /// <summary>
+    /// 挂接宿主与插件容器中的生命周期感知组件。插件模块注册被迁入独立容器后，
+    /// 只枚举宿主根提供程序会让插件侧 <see cref="IApplicationLifetimeAware"/> 静默失去回调。
+    /// </summary>
     private void AttachLifetimeAwareServices()
     {
         if (_lifetimeAwareAttached) return;
 
-        foreach (var aware in services.GetServices<IApplicationLifetimeAware>())
+        foreach (var aware in EnumerateLifetimeAwareServices())
         {
             var component = aware;
-            lifetime.StateChanged += (_, state) => component.OnStateChanged(state);
+            EventHandler<ApplicationState> handler = (_, state) => component.OnStateChanged(state);
+            lifetime.StateChanged += handler;
+            _lifetimeSubscriptions.Add((component, handler));
         }
         _lifetimeAwareAttached = true;
+    }
+
+    /// <summary>
+    /// 退订全部生命周期感知组件，解除 <see cref="ApplicationLifetime"/> 对插件对象的强引用。
+    /// 外部保留 lifetime 时，未退订的匿名委托会继续持有已释放容器的插件实例；
+    /// 正常停止、启动失败回滚、宿主释放与包装器清理前都会调用，且可重复调用。
+    /// </summary>
+    internal void DetachLifetimeAwareServices()
+    {
+        if (_lifetimeSubscriptions.Count == 0) return;
+
+        foreach (var (_, handler) in _lifetimeSubscriptions)
+            lifetime.StateChanged -= handler;
+        _lifetimeSubscriptions.Clear();
+        _lifetimeAwareAttached = false;
+    }
+
+    private IEnumerable<IApplicationLifetimeAware> EnumerateLifetimeAwareServices()
+    {
+        foreach (var aware in services.GetServices<IApplicationLifetimeAware>())
+            yield return aware;
+
+        foreach (var container in pluginServiceRegistry.Containers)
+            foreach (var aware in container.GetServices<IApplicationLifetimeAware>())
+                yield return aware;
     }
 
     private async Task StopInitializedModulesAfterFailedStartAsync()

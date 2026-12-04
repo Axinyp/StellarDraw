@@ -23,34 +23,18 @@ internal sealed class PluginAwareHost : IHost, IAsyncDisposable
     // 必须立即返回而不能等待「自己」的完成信号，否则停止流程自锁。
     private readonly AsyncLocal<bool> _cleanupReentry = new();
 
-    public PluginAwareHost(IHost host, StartupPluginState pluginState, Func<IServiceScope>? createPluginScope = null)
+    public PluginAwareHost(IHost host, StartupPluginState pluginState)
     {
         _host = host;
         _pluginState = pluginState;
         _logger = CreateRuntimeLogger(host);
-        createPluginScope ??= () => host.Services.CreateAsyncScope();
 
-        // 发现阶段无日志实例；句柄创建完成后的 Loaded 事件统一在宿主构建完成后补记。
+        // 插件服务容器已在宿主 Build 完成后由 StartupPluginState 挂载到各句柄；
+        // 这里只补记 Loaded 事件（发现阶段没有日志实例）。
         foreach (var handle in pluginState.AllHandles)
         {
             handle.AttachLogger(_logger);
             PluginRuntimeLog.Loaded(_logger, handle.Descriptor);
-        }
-
-        // 被接受插件各持有一个独立 scope；重复 ID 副本未注册服务，不创建。
-        // 部分创建失败时，已挂载 scope 必须在宿主仍存活时逆序释放，不能落入
-        // 外层「先释放根 DI」的装配失败路径。
-        try
-        {
-            foreach (var handle in pluginState.AcceptedHandles)
-                handle.AttachPluginScope(createPluginScope());
-        }
-        catch (Exception exception)
-        {
-            var scopeFailures = new List<Exception>(2);
-            ReleasePluginScopes(scopeFailures);
-            if (scopeFailures.Count == 0) throw;
-            throw new AggregateException("插件 scope 创建失败后的清理未完成。", [exception, .. scopeFailures]);
         }
     }
 
@@ -99,8 +83,9 @@ internal sealed class PluginAwareHost : IHost, IAsyncDisposable
         _cleanupReentry.Value = true;
         try
         {
-            // 插件 scope 依赖宿主容器，先于根 DI 释放；失败不得阻断后续清理。
-            ReleasePluginScopes(failures);
+            DetachLifetimeAwareComponents(current);
+            // 插件服务容器由各句柄独占，必须先于根 DI 释放；失败不得阻断后续清理。
+            ReleasePluginServices(failures);
 
             try { current?.Dispose(); }
             catch (Exception exception) { failures.Add(exception); }
@@ -137,7 +122,8 @@ internal sealed class PluginAwareHost : IHost, IAsyncDisposable
         _cleanupReentry.Value = true;
         try
         {
-            await ReleasePluginScopesAsync(failures).ConfigureAwait(false);
+            DetachLifetimeAwareComponents(current);
+            await ReleasePluginServicesAsync(failures).ConfigureAwait(false);
 
             try
             {
@@ -159,26 +145,48 @@ internal sealed class PluginAwareHost : IHost, IAsyncDisposable
         FinishCleanup(completion, failures);
     }
 
-    private void ReleasePluginScopes(List<Exception> failures)
+    /// <summary>
+    /// 在释放插件服务容器之前退订生命周期感知组件，避免 lifetime 保留插件对象的强引用。
+    /// 清理不依赖退订结果：解析或退订失败都不得改变清理结论。
+    /// </summary>
+    private static void DetachLifetimeAwareComponents(IHost? host)
+    {
+        if (host is null) return;
+
+        try
+        {
+            foreach (var service in host.Services.GetServices<IHostedService>())
+            {
+                if (service is FrameworkHostedLifecycleService lifecycle)
+                    lifecycle.DetachLifetimeAwareServices();
+            }
+        }
+        catch
+        {
+            // 退订属 best-effort；容器与 ALC 清理必须继续。
+        }
+    }
+
+    private void ReleasePluginServices(List<Exception> failures)
     {
         foreach (var handle in _pluginState.AcceptedHandles.Reverse())
         {
-            var failure = handle.ReleasePluginScope();
+            var failure = handle.ReleasePluginServices();
             if (failure is null) continue;
 
-            PluginRuntimeLog.ScopeDisposeFailed(_logger, handle.Descriptor, failure.GetType().FullName);
+            PluginRuntimeLog.ServicesDisposeFailed(_logger, handle.Descriptor, failure.GetType().FullName);
             failures.Add(failure);
         }
     }
 
-    private async ValueTask ReleasePluginScopesAsync(List<Exception> failures)
+    private async ValueTask ReleasePluginServicesAsync(List<Exception> failures)
     {
         foreach (var handle in _pluginState.AcceptedHandles.Reverse())
         {
-            var failure = await handle.ReleasePluginScopeAsync().ConfigureAwait(false);
+            var failure = await handle.ReleasePluginServicesAsync().ConfigureAwait(false);
             if (failure is null) continue;
 
-            PluginRuntimeLog.ScopeDisposeFailed(_logger, handle.Descriptor, failure.GetType().FullName);
+            PluginRuntimeLog.ServicesDisposeFailed(_logger, handle.Descriptor, failure.GetType().FullName);
             failures.Add(failure);
         }
     }

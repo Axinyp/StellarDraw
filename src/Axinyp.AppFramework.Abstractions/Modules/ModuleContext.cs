@@ -24,7 +24,7 @@ public sealed class ModuleContext(ModuleRegistration registration, IConfiguratio
     public IConfiguration Configuration { get; } = configuration;
 
     /// <summary>
-    /// 宿主根服务提供程序。
+    /// 当前模块所属的服务提供程序：宿主模块为宿主根提供程序，插件模块为插件专属容器。
     /// </summary>
     public IServiceProvider Services { get; } = services;
 }

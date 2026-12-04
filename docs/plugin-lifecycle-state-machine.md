@@ -27,7 +27,7 @@
 | `StartupPluginState` | 多目录发现的汇聚与去重；Host 构建失败时兜底 Dispose；决定哪些句柄参与宿主生命周期 |
 | `PluginAwareHost` | 状态迁移的宿主侧触发点：`StartAsync`、`StopAsync`、`Dispose/DisposeAsync`；清理顺序的唯一所有者 |
 | `FrameworkHostedLifecycleService` | 负责模块 `Initialize/StartupTask/Start/Stop` 的实际顺序；插件模块与其他模块同批处理，状态机只观察结果，不重复编排 |
-| `ApplicationLifetime` | 不直接驱动插件状态；Phase 1 不引入插件级 `IApplicationLifetimeAware` 订阅 |
+| `ApplicationLifetime` | 不直接驱动插件状态；插件容器内的 `IApplicationLifetimeAware` 与宿主组件同批挂接（2026-12-04 起，迁移到独立容器后仍保留回调），订阅在正常停止（`Stopped` 广播后）、启动失败回滚与插件容器释放前确定性退订 |
 
 关键不变量（Phase 1 只观察、不改变）：
 
@@ -88,7 +88,7 @@
 
 **单一清理所有者。** 现实现 `PluginAwareHost.Dispose/DisposeAsync` 分别 `Interlocked.Exchange` `_host` 与 `_pluginResources`，两个并发调用可能：A 取得 host 尚未取得资源、B 取得资源立即 `Unload()`、A 此后才释放 DI——「先 DI 后插件资源」的顺序不被保证。PR2 必须改为：清理由单一所有者执行（例如用一个清理状态 + 完成信号，让后续调用等待同一次清理结束），并保证所有调用在清理完成后才返回。这是实施要求，不声称现状已满足。
 
-**清理失败不阻断卸载。** 宿主 DI 释放抛异常时，插件资源仍必须在 `finally` 中释放（现实现已如此），`Disposed` 只表示「清理尝试已结束」。单一清理所有者负责把结果广播给全部等待者：`CleanupOutcome=Success/Failed(阶段, 异常类型)`；发起调用方重抛原始异常，等待方等到同一结果后再返回/重抛，不得提前返回，也不得因宿主释放失败而跳过 `Unload()`。句柄级清理中，scope 释放与 ALC 卸载的异常分别捕获后统一上抛：只有一处失败保留原异常，两处都失败时聚合。
+**清理失败不阻断卸载。** 宿主 DI 释放抛异常时，插件资源仍必须在 `finally` 中释放（现实现已如此），`Disposed` 只表示「清理尝试已结束」。单一清理所有者负责把结果广播给全部等待者：`CleanupOutcome=Success/Failed(阶段, 异常类型)`；发起调用方重抛原始异常，等待方等到同一结果后再返回/重抛，不得提前返回，也不得因宿主释放失败而跳过 `Unload()`。句柄级清理中，插件服务容器释放与 ALC 卸载的异常分别捕获后统一上抛：只有一处失败保留原异常，两处都失败时聚合。
 
 `StopAsync`、`Dispose`、`DisposeAsync` 重复调用必须幂等：第二次调用不得重复停止模块、重复释放资源或重复 `Unload()`；并发调用必须等到同一次清理完成，不能提前返回。
 
@@ -110,8 +110,8 @@
 | 其他 `IHostedService` 的 `StartAsync` 失败 | 内部阶段结果不是 `Failed`；Host 内部停止已启动服务，包装器观察不到 Stop | 不标记 `Faulted`/`Stopped`，阶段保持 `Loaded`，`StartupResult` 保持 `Pending`，记 `HostStartFailure` |
 | 正常停止中模块 `StopAsync` 失败 | 记录后继续，结束聚合为 `AggregateException` 上抛 | 先 `Stopped(Failed)`，再 `Disposed`、`Unloaded` |
 | 宿主/DI 释放抛异常 | `finally` 中仍释放插件资源；单一清理所有者广播结果 | `Disposed` + `CleanupOutcome=Failed`，原异常上抛 |
-| 插件 scope 创建中途失败 | 已创建 scope 在宿主存活时逆序释放，根 DI 不先于 scope 释放；构造异常独立上抛，清理也失败时聚合 | `Loaded -> Disposed -> Unloaded` |
-| 插件 scope 释放失败 | 记 `plugin.runtime.scope-dispose-failed`，继续根 DI 清理与 ALC 卸载；装配回滚阶段释放的 scope 失败留存在句柄上 | `CleanupOutcome=Failed`（含回滚阶段失败），原异常上抛；与卸载异常同时出现时聚合 |
+| 插件服务容器构建中途失败 | `ValidateOnBuild` 在宿主构建阶段暴露缺失依赖；已构建容器在宿主存活时逆序释放，根 DI 不先于容器释放；原异常独立上抛，清理也失败时聚合 | `Loaded -> Disposed -> Unloaded` |
+| 插件服务容器释放失败 | 记 `plugin.runtime.services-dispose-failed`，继续根 DI 清理与 ALC 卸载；装配回滚阶段释放的失败留存在句柄上 | `CleanupOutcome=Failed`（含回滚阶段失败），原异常上抛；与卸载异常同时出现时聚合 |
 | `Unload()` 后仍有强引用 | 记录 `PluginResidualReference`，包含插件 ID 与句柄存活时长 | 保持 `Unloaded` |
 
 `Initialize`、`StartupTask`、`Start` 三类失败的回滚集合不同（失败模块自身是否在回滚列表、是否包含未 Start 模块），测试必须分别覆盖，不得合并为一个「模块启动失败」。
@@ -166,13 +166,18 @@ Phase 1 只发出 1041–1047；1048 `PluginResidualReference` 只定义、不�
 | 集成 | `Build` 成功但失败日志写入抛异常（PR2） | 先释放 Host 再卸载 ALC |
 | 集成 | 其他 `IHostedService` 的 `StartAsync` 失败（PR2） | 不标记 `Faulted`/`Stopped`，`StartupResult` 保持 `Pending`，记 `HostStartFailure`，Dispose 后 `Unloaded` |
 | 集成 | 宿主释放抛异常（PR2） | 插件资源仍释放、`CleanupOutcome=Failed`、原异常上抛 |
-| 集成 | 插件 scope 生命周期（scope 阶段） | 被接受句柄持独立 scope、副本无 scope；清理顺序为 scope → 根 DI → ALC；异步 scope 释放挂起时根 DI 不先释放，第二个清理调用不提前返回 |
-| 集成 | 插件 scope 创建中途失败（scope 阶段） | 已创建 scope 在根 DI 释放前逆序释放，原始创建异常保留 |
-| 集成 | 插件 scope 释放失败（scope 阶段） | 不阻断卸载，`CleanupOutcome=Failed`，记录 `plugin.runtime.scope-dispose-failed`（含插件 ID 与异常类型） |
+| 集成 | 插件服务容器隔离（容器阶段） | 被接受句柄持独立 provider、副本无容器；`host.Services` 解析不到插件服务，插件之间也解析不到对方服务；白名单（`ILoggerFactory`、`ILogger<>`、`IConfiguration`、`IHostEnvironment`、`IHostApplicationLifetime`）与宿主为同一实例，宿主其他服务（如 `IHost`）在插件侧不可解析；插件 `IStartupTask` 在宿主任务之后执行；`ModuleContext.Services` 指向插件容器 |
+| 集成 | 白名单契约由宿主独占（容器阶段） | 插件对 `ILoggerFactory`、封闭 `ILogger<T>` 等同名注册被构建前剔除，解析结果始终来自宿主实例/宿主工厂 |
+| 集成 | 插件 `IApplicationLifetimeAware`（容器阶段） | 插件容器内组件按 `Starting/Started/Stopping/Stopped` 顺序收到回调；未走 `Stop` 的释放路径在容器释放前退订，外部保留 `lifetime` 再推进状态不会回调已清理插件对象 |
+| 集成 | 插件服务容器构建失败（容器阶段） | `ValidateOnBuild` 缺失依赖在宿主构建阶段失败；两个已建容器后接一个失败容器时，已建容器在根 DI 释放前**逆序**释放（另以记录型容器单测固定顺序），全部句柄 `Unloaded` 且无残留服务入口 |
+| 集成 | 插件服务容器释放失败（容器阶段） | 不阻断卸载，`CleanupOutcome=Failed`，记录 `plugin.runtime.services-dispose-failed`（含插件 ID 与异常类型） |
+| 集成 | 清理顺序（容器阶段） | 插件服务容器 → 根 DI → ALC；异步释放挂起时根 DI 不先释放，第二个清理调用不提前返回 |
 | 集成 | 真实 `PluginAwareHost` 并发 `Dispose`/`DisposeAsync`（PR2，用屏障暂停释放过程） | 释放完成前不得 `Unload`，所有调用不得提前返回，卸载仅一次 |
 | 回归 | 现有插件发现与目录去重测试 | 全部保持通过，`IPluginCatalog` 语义不变 |
 
 状态机为 internal 类型，测试通过 `InternalsVisibleTo("Axinyp.AppFramework.Tests")` 访问；IVT 与状态机同批引入（PR1），否则单测无法编译。
+
+插件 fixture 只复制入口程序集，不带 `.deps.json` 与依赖 DLL；「部署包自带 `Logging.Abstractions`/`Hosting.Abstractions` 时共享表优先于目录解析」需要真实发布形态，留待部署集成用例验证（手工拼装的 deps.json 会在 hostpolicy 组件解析阶段原生崩溃，不放入单测）。
 
 PR1 的幂等单测只验证抽象回调与迁移规则，不能证明真实 ALC 卸载或宿主释放顺序；后者由 PR2 集成测试验收。
 
@@ -180,18 +185,18 @@ PR1 的幂等单测只验证抽象回调与迁移规则，不能证明真实 ALC
 
 | 演进项 | 挂载位置 | 约束 |
 | --- | --- | --- |
-| 1. 插件级 ServiceProvider | 已接入：宿主构建后为每个被接受句柄创建独立 scope；清理时先释放 scope，再进入 `Disposed` | 插件 scope 不注册进宿主根容器；`Disposed` 语义已扩展为「插件 scope 已释放」；服务注册仍在宿主根容器，容器级隔离未实现 |
+| 1. 插件级 ServiceProvider | 已接入（容器级隔离）：宿主构建后为每个被接受句柄构建独立 ServiceProvider；模块服务写入插件集合；白名单契约由宿主独占（构建前剔除插件同名注册，再追加宿主实例）；清理时先释放容器，再进入 `Disposed` | 插件服务不进入宿主根容器、插件之间互不可见（跨插件服务共享留给贡献协议阶段）；容器按根容器使用（默认不校验 scope），scoped 注册实际按单例生命周期释放；白名单共享依赖 `Logging.Abstractions`/`Hosting.Abstractions` 默认落在共享程序集边界；插件容器内 `IApplicationLifetimeAware` 与启动任务同样接入；`Disposed` 语义已扩展为「插件服务容器已释放」；行为变化：宿主无法再从根容器解析插件服务，插件 `IStartupTask` 在宿主任务之后执行 |
 | 2. `IResourceProvider` 与资源清单 | 已接入（启动期）：发现阶段按 `resources` 清单校验并绑定句柄；句柄清理开始后拒绝新访问 | 资源入口与插件生命周期绑定，宿主不直读插件目录；入口不持有长驻流，Process IPC 未实现 |
 | 3. runtime 与 `protocolVersion` | 已接入（启动期）：发现阶段解析 `schemaVersion`/`runtime`/`protocolVersion`；非 `dotnet-inprocess`、未知 schema、未知顶层字段按 `ManifestUnsupported` 拒绝 | 状态机与句柄实现解耦；当前只有 `dotnet-inprocess` 一种实现，`protocolVersion` 只校验透传 |
 
-三项都要求状态机先存在。第 1 项已于 2026-12-03 按 §11 审批接入 scope 生命周期，第 2 项的启动期内进程资源清单同批接入（`IPluginResourceCatalog`/`IResourceProvider`），第 3 项的 schema 与执行形态字段已接入启动期解析；独立容器、Process IPC 与非 `dotnet-inprocess` 形态仍未实现。
+三项都要求状态机先存在。第 1 项已于 2026-12-03 按 §11 审批接入 scope 生命周期，并于 2026-12-04 升级为独立容器与白名单转发；第 2 项的启动期内进程资源清单同批接入（`IPluginResourceCatalog`/`IResourceProvider`），第 3 项的 schema 与执行形态字段已接入启动期解析；Process IPC 与非 `dotnet-inprocess` 形态仍未实现。
 
 ## 10. 分步落地计划
 
 1. **PR 1**：新增 internal 状态机类型、迁移与幂等单测、`InternalsVisibleTo("Axinyp.AppFramework.Tests")`。纯新增不接线，行为零变化；生产代码暂不可达，属有意暂存。
 2. **PR 2**：接入 `PluginAwareHost`（单一清理所有者、Host 先于插件资源的顺序保证、清理结果广播）、`StartupPluginLoadHandle`、`StartupPluginRuntime`、`StartupPluginState`（被接受句柄筛选）、`BuildModularHost`（Host 所有权交接前的清理），并在 `FrameworkHostedLifecycleService` 记录**内部**启动阶段结果供 `Faulted` 归因（不新增公共 API）；补集成测试，含真实 `PluginAwareHost` 并发清理验收。此 PR 触及 `plugin-system-design.md` §9 冻结面，实施前需单独批准。
 3. **PR 3**：新增 `PluginRuntimeEventIds`（含稳定性测试）与日志，更新 `docs/plugin-system-design.md` §6；「已实现」标注只覆盖 Phase 1 子集，不得把完整热卸载事务标为已实现。
-4. **后续**：按 §9 顺序接入插件 scope（已完成）、资源清单（启动期已完成）与 runtime 字段（启动期解析已完成），随后再评估独立容器与非进程内形态。
+4. **后续**：按 §9 顺序接入插件 scope（已完成）、资源清单（启动期已完成）与 runtime 字段（启动期解析已完成）；2026-12-04 已把 scope 升级为独立容器，随后评估 Process IPC 与非进程内形态。
 
 每一阶段都保持现有公共 API 与 `IPluginCatalog` 行为不变，且以现有启动期插件测试全绿为回归门槛。
 
@@ -209,6 +214,12 @@ PR1 的幂等单测只验证抽象回调与迁移规则，不能证明真实 ALC
 1. PR2 触及 `plugin-system-design.md` §9 冻结面（`StartupPluginRuntime` 等）：批准解冻实施，仅限内部重构，公共 API 与 `IPluginCatalog` 语义不变；
 2. PR2 在 `FrameworkHostedLifecycleService` 增加内部启动阶段结果记录（`FrameworkStartupResult`，不改公共 API、不新增公共类型）：接受；
 3. 接入插件级 ServiceProvider scope（演进项 1 的 scope 部分）：批准；`Disposed` 语义扩展为「插件 scope 已释放」，仅为内部实现，公共 API 与 `IPluginCatalog` 语义不变；服务注册仍留在宿主根容器，容器级隔离不在本阶段范围。
+
+用户确认（2026-12-04 已批准）：
+
+1. 演进项 1 升级为**容器级隔离**（选项 B：每个插件独立 ServiceProvider + 显式白名单）：批准；白名单取「最小集 + 宿主生命周期」——`ILoggerFactory`、`ILogger<>`、`IConfiguration`、`IHostEnvironment`、`IHostApplicationLifetime`；白名单契约由宿主独占：构建前剔除插件对同名服务（含封闭 `ILogger<T>`）的注册，再追加宿主实例。
+2. 行为变化确认：宿主根容器不再能解析插件服务，插件之间互不可见；插件模块的 `ModuleContext.Services` 指向插件容器；插件 `IStartupTask` 在宿主启动任务之后执行，失败与宿主任务同等回滚；插件容器内 `IApplicationLifetimeAware` 继续收到宿主状态回调，并在正常停止、启动失败回滚与插件容器释放前确定性退订；`Logging.Abstractions` 与 `Hosting.Abstractions` 纳入默认共享程序集边界。
+3. 范围约束：仅内部实现（`IPluginServiceContainer`/`PluginModuleContainer`/`PluginServiceRegistry`），公共 API 与 `IPluginCatalog` 语义不变；日志诊断代码由 `plugin.runtime.scope-dispose-failed` 更名为 `plugin.runtime.services-dispose-failed`。
 
 ## 12. 修订记录
 
@@ -230,3 +241,6 @@ PR1 的幂等单测只验证抽象回调与迁移规则，不能证明真实 ALC
 | 三轮 M1 | `Failed` 在回滚前发布，日志异常可致「未回滚却标记 `Faulted`」 | `FrameworkHostedLifecycleService` 先隔离日志与回滚再记录阶段、§6 |
 | 三轮 M2 | 清理回调重入 `Dispose` 会等待自身完成信号而自锁 | §5 清理回调重入规则、`PluginAwareHost` 重入标记、§8 同步/异步重入用例 |
 | 插件 scope | 演进项 1 未接入，`Disposed` 语义未覆盖插件 scope | §9 挂载点、§11 用户确认 3、`PluginAwareHost`/`StartupPluginLoadHandle` scope 创建与先序释放、§8 新增 scope 用例 |
+| 插件容器 | scope 与宿主共享服务集合，插件服务仍可从根容器解析，隔离名不符实 | §6 失败表、§8 容器用例、§9 挂载点、§11 2026-12-04 审批、`PluginModuleContainer`/`PluginServiceRegistry`/白名单 |
+| 插件容器（codex 复审） | 白名单契约程序集未入共享边界、封闭 `ILogger<T>` 可绕过宿主优先、插件 `IApplicationLifetimeAware` 静默失联、回滚测试未进入逆序释放分支 | `StartupPluginLoadContext` 共享表补 `Logging.Abstractions`/`Hosting.Abstractions`；`PluginModuleContainer` 构建前剔除宿主独占契约；`FrameworkHostedLifecycleService` 枚举插件容器；§8 新增容器回滚逆序单测与集成用例 |
+| 插件容器（codex 二次复审） | 生命周期订阅使用匿名委托且未退订，外部保留 `IApplicationLifetime` 时继续持有插件对象 | `FrameworkHostedLifecycleService` 保存订阅并新增 `DetachLifetimeAwareServices`（`Stopped`、启动失败回滚、`Dispose` 调用）；`PluginAwareHost` 在释放插件容器前退订；§8 新增退订集成用例 |

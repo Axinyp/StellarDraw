@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Runtime.Loader;
 using Axinyp.AppFramework.Abstractions.Modules;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Axinyp.AppFramework.Internal.Plugins;
 
@@ -59,8 +61,10 @@ internal sealed class StartupPluginLoadContext : AssemblyLoadContext
     /// <list type="bullet">
     /// <item><description><see cref="IModule"/> 所在程序集，用于模块接口类型统一；</description></item>
     /// <item><description><see cref="IConfiguration"/> 与 <see cref="IServiceCollection"/> 所在程序集，用于配置和 DI 基元统一；</description></item>
+    /// <item><description><see cref="ILoggerFactory"/> 与 <see cref="IHostEnvironment"/> 所在程序集，保证白名单转发的日志、宿主环境与宿主生命周期接口类型一致；</description></item>
     /// <item><description>调用方显式补充的共享程序集，例如 WPF 契约所在的 Abstractions Windows 资产。</description></item>
     /// </list>
+    /// 插件部署包携带这些程序集时也必须命中共享表，否则插件会解析出另一组接口类型，白名单对插件侧不可见。
     /// </summary>
     private static IReadOnlyDictionary<string, Assembly> BuildSharedAssemblies(
         IEnumerable<Assembly> additionalSharedAssemblies)
@@ -69,7 +73,9 @@ internal sealed class StartupPluginLoadContext : AssemblyLoadContext
         {
             typeof(IModule).Assembly,
             typeof(IConfiguration).Assembly,
-            typeof(IServiceCollection).Assembly
+            typeof(IServiceCollection).Assembly,
+            typeof(ILoggerFactory).Assembly,
+            typeof(IHostEnvironment).Assembly
         }.Concat(additionalSharedAssemblies);
 
         return assemblies

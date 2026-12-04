@@ -143,8 +143,10 @@
 默认候选共享边界为：
 
 - `Axinyp.AppFramework.Abstractions`；
-- 经明确 allowlist 批准、且确实需要统一类型身份的 Microsoft abstractions；
+- 经明确 allowlist 批准、且确实需要统一类型身份的 Microsoft abstractions：当前为 `Microsoft.Extensions.Configuration.Abstractions`、`Microsoft.Extensions.DependencyInjection.Abstractions`、`Microsoft.Extensions.Logging.Abstractions` 与 `Microsoft.Extensions.Hosting.Abstractions`；
 - 由宿主显式配置并经过身份校验的附加契约程序集。
+
+`Logging.Abstractions` 与 `Hosting.Abstractions` 进入默认边界是白名单（`ILoggerFactory`/`ILogger<>`/`IHostEnvironment`/`IHostApplicationLifetime`）生效的前提：插件部署包若携带这些程序集，必须命中共享表，否则插件侧会得到另一组接口类型，白名单对插件不可见。
 
 `Axinyp.AppFramework`、`Axinyp.AppFramework.Wpf` 及业务实现程序集不应默认共享。插件自己的实现依赖应由插件目录和自己的 resolver 管理。
 
@@ -162,7 +164,7 @@ managed 与 native 解析必须分开处理：
 
 ## 6. Future runtime lifecycle
 
-> **Phase 1 已实现子集（2026-12-03）**：启动期插件的 `Loaded -> Active -> StopRequested -> Stopped -> Disposed -> Unloaded`（失败时为 `Faulted`）、对应运行时日志事件 1041–1047，以及插件级 scope 生命周期（每个被接受插件一个 scope，清理时先释放 scope 再进入 `Disposed`）已落地，见 `docs/plugin-lifecycle-state-machine.md`。下方完整热卸载事务——视图/命令/导航 detach、插件模块迁入独立容器（服务注册仍在宿主根容器，未隔离）、`PluginResidualReference`（1048）受控 GC 验证、运行期插件 API——**尚未实现**，不得标注为已实现。
+> **Phase 1 已实现子集（2026-12-03，2026-12-04 扩充）**：启动期插件的 `Loaded -> Active -> StopRequested -> Stopped -> Disposed -> Unloaded`（失败时为 `Faulted`）、对应运行时日志事件 1041–1047，以及插件独立服务容器（每个被接受插件一个 ServiceProvider，仅白名单宿主服务被转发；清理时先释放容器再进入 `Disposed`）已落地，见 `docs/plugin-lifecycle-state-machine.md`。下方完整热卸载事务——视图/命令/导航 detach、`PluginResidualReference`（1048）受控 GC 验证、运行期插件 API——**尚未实现**，不得标注为已实现。
 
 运行时扩展只能在单独的 runtime plugin API、状态机和 catalog snapshot 机制批准后实现。目标生命周期如下：
 
@@ -185,7 +187,7 @@ Discovered
 1. 将插件标记为 `StopRequested`，拒绝新的导航、贡献和命令入口；
 2. 取消插件拥有的 cancellation token，并等待其后台任务结束；
 3. 在 Dispatcher 仍可用时移除 WPF views、resources、bindings、commands、events 和 navigation journal 中的插件引用；
-4. 停止并释放 providers、模块、插件专属 scopes 和其他宿主注册；
+4. 停止并释放 providers、模块、插件专属服务容器和其他宿主注册；
 5. 清空 catalog、导航、dispatcher callback 和诊断缓存中的插件引用；
 6. 以反向装配顺序调用 `Dispose` / `DisposeAsync`；异常必须聚合并继续执行后续清理；
 7. 调用 `AssemblyLoadContext.Unload()`；
