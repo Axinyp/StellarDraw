@@ -198,6 +198,107 @@ internal sealed class LegacyWhiteboardApplicationFacade : IWhiteboardApplication
             cancellationToken);
     }
 
+    public Task<ApplicationResult<WorkspaceOperationResultDto>> SetSelectionAsync(
+        IReadOnlyList<string> objectIds,
+        CancellationToken cancellationToken = default)
+    {
+        objectIds ??= [];
+        if (objectIds.Count > ProductDocumentLimits.MaxCanvasObjectCount)
+        {
+            return Task.FromResult(
+                ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                    ProductErrorCode.DocumentInvalid));
+        }
+
+        var ids = new Guid[objectIds.Count];
+        for (var index = 0; index < ids.Length; index++)
+        {
+            if (!Guid.TryParse(objectIds[index], out ids[index]))
+            {
+                return Task.FromResult(
+                    ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                        ProductErrorCode.DocumentInvalid));
+            }
+        }
+
+        return ExecuteWorkspaceOperationAsync(
+            token => _runtime.SetSelectionAsync(ids, token),
+            "Whiteboard selection update failed.",
+            cancellationToken);
+    }
+
+    public Task<ApplicationResult<WorkspaceOperationResultDto>> MoveSelectionAsync(
+        float dx,
+        float dy,
+        CancellationToken cancellationToken = default)
+    {
+        if (!float.IsFinite(dx) || !float.IsFinite(dy))
+        {
+            return Task.FromResult(
+                ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                    ProductErrorCode.DocumentInvalid));
+        }
+
+        return ExecuteWorkspaceOperationAsync(
+            token => _runtime.MoveSelectionAsync(dx, dy, token),
+            "Whiteboard selection move failed.",
+            cancellationToken);
+    }
+
+    public Task<ApplicationResult<WorkspaceOperationResultDto>> ResizeSelectionAsync(
+        IReadOnlyList<ProductObjectBoundsDto> bounds,
+        CancellationToken cancellationToken = default)
+    {
+        if (bounds is null || bounds.Count is 0 or > ProductDocumentLimits.MaxCanvasObjectCount)
+        {
+            return Task.FromResult(
+                ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                    ProductErrorCode.DocumentInvalid));
+        }
+
+        var updates = new (Guid Id, float X, float Y, float Width, float Height)[bounds.Count];
+        for (var index = 0; index < updates.Length; index++)
+        {
+            var bound = bounds[index];
+            if (bound is null ||
+                !Guid.TryParse(bound.Id, out var id) ||
+                !float.IsFinite(bound.X) || !float.IsFinite(bound.Y) ||
+                !float.IsFinite(bound.Width) || !float.IsFinite(bound.Height) ||
+                bound.Width <= 0 || bound.Height <= 0)
+            {
+                return Task.FromResult(
+                    ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                        ProductErrorCode.DocumentInvalid));
+            }
+
+            updates[index] = (id, bound.X, bound.Y, bound.Width, bound.Height);
+        }
+
+        return ExecuteWorkspaceOperationAsync(
+            token => _runtime.ResizeSelectionAsync(updates, token),
+            "Whiteboard selection resize failed.",
+            cancellationToken);
+    }
+
+    public Task<ApplicationResult<WorkspaceOperationResultDto>> RotateSelectionAsync(
+        float angleDegrees,
+        float pivotX,
+        float pivotY,
+        CancellationToken cancellationToken = default)
+    {
+        if (!float.IsFinite(angleDegrees) || !float.IsFinite(pivotX) || !float.IsFinite(pivotY))
+        {
+            return Task.FromResult(
+                ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                    ProductErrorCode.DocumentInvalid));
+        }
+
+        return ExecuteWorkspaceOperationAsync(
+            token => _runtime.RotateSelectionAsync(angleDegrees, pivotX, pivotY, token),
+            "Whiteboard selection rotate failed.",
+            cancellationToken);
+    }
+
     private static bool TryMapStrokePoints(
         ProductStrokeInputDto stroke,
         out PressurePoint[] points)
@@ -308,12 +409,20 @@ internal sealed class LegacyWhiteboardApplicationFacade : IWhiteboardApplication
                 .OrderBy(item => item.ZIndex)
                 .ToArray();
             var displayObjects = MapCanvasObjects(sourceObjects, canvasSize);
+            var displayedIds = new HashSet<string>(
+                displayObjects.Select(item => item.Id),
+                StringComparer.Ordinal);
+            var selectedIds = snapshot.SelectedObjectIds
+                .Select(ToProductId)
+                .Where(displayedIds.Contains)
+                .ToArray();
             return new CanvasSnapshotDto(
                 snapshot.CurrentPage.PageId,
                 snapshot.CurrentPage.Version,
                 canvasSize,
                 snapshot.CurrentPage.Background,
-                new ReadOnlyCollection<CanvasObjectDto>(displayObjects));
+                new ReadOnlyCollection<CanvasObjectDto>(displayObjects),
+                new ReadOnlyCollection<string>(selectedIds));
         }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or OverflowException)
         {

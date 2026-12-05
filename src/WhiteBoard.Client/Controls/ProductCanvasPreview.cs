@@ -13,7 +13,7 @@ namespace WhiteBoard.Client.Controls;
 /// 消费产品画布 DTO 的预览控件，可选接受指针输入提交完整笔迹；
 /// 不持有 legacy 页面、Session 或编辑状态。
 /// </summary>
-public sealed class ProductCanvasPreview : FrameworkElement
+public sealed partial class ProductCanvasPreview : FrameworkElement
 {
     private const float ProductPenThickness = 3f;
     private const float MinimumSampleDistance = 0.5f;
@@ -81,7 +81,18 @@ public sealed class ProductCanvasPreview : FrameworkElement
                 null,
                 new Rect(new Point(), canvasSize));
             foreach (var canvasObject in snapshot.Objects)
-                RenderObjectSafely(drawingContext, canvasObject);
+            {
+                if (TryGetSelectionPreviewMatrix(canvasObject.Id, out var previewMatrix))
+                {
+                    drawingContext.PushTransform(new MatrixTransform(previewMatrix));
+                    RenderObjectSafely(drawingContext, canvasObject);
+                    drawingContext.Pop();
+                }
+                else
+                {
+                    RenderObjectSafely(drawingContext, canvasObject);
+                }
+            }
 
             if (_pendingStroke is { Length: >= 2 })
                 DrawInkStroke(drawingContext, _pendingStroke);
@@ -92,6 +103,9 @@ public sealed class ProductCanvasPreview : FrameworkElement
         {
             drawingContext.Pop();
         }
+
+        if (Tool == ProductCanvasTool.Select)
+            DrawSelectionOverlay(drawingContext, snapshot, scale, offset);
 
         drawingContext.DrawRectangle(null, new Pen(Brushes.SlateGray, 1), new Rect(new Point(), RenderSize));
     }
@@ -153,6 +167,12 @@ public sealed class ProductCanvasPreview : FrameworkElement
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonDown(e);
+        if (Tool == ProductCanvasTool.Select)
+        {
+            BeginSelectGesture(e);
+            return;
+        }
+
         if (!CanBeginStroke() ||
             !TryConvertToDocumentPoint(
                 RenderSize, Snapshot as CanvasSnapshotDto, e.GetPosition(this), out var point))
@@ -169,6 +189,12 @@ public sealed class ProductCanvasPreview : FrameworkElement
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (Tool == ProductCanvasTool.Select && _selectDrag != SelectDragMode.None)
+        {
+            UpdateSelectGesture(e);
+            return;
+        }
+
         if (_isErasing)
         {
             if (e.RightButton == MouseButtonState.Pressed &&
@@ -198,6 +224,15 @@ public sealed class ProductCanvasPreview : FrameworkElement
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
+        if (Tool == ProductCanvasTool.Select)
+        {
+            var hadGesture = _selectDrag != SelectDragMode.None;
+            CompleteSelectGesture();
+            if (hadGesture)
+                e.Handled = true;
+            return;
+        }
+
         if (!_isInkCapturing)
             return;
 
@@ -216,6 +251,9 @@ public sealed class ProductCanvasPreview : FrameworkElement
     protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)
     {
         base.OnMouseRightButtonDown(e);
+        if (Tool != ProductCanvasTool.Ink)
+            return;
+
         if (EraseCommitter is null || _isErasing || _isEraseCommitting ||
             _isInkCapturing || _isCommitting)
         {
@@ -307,6 +345,8 @@ public sealed class ProductCanvasPreview : FrameworkElement
             _isErasing = false;
             _lastEraseSample = null;
         }
+
+        CancelSelectGesture();
     }
 
     /// <inheritdoc />
@@ -318,6 +358,7 @@ public sealed class ProductCanvasPreview : FrameworkElement
     }
 
     private bool CanBeginStroke() =>
+        Tool == ProductCanvasTool.Ink &&
         StrokeCommitter is not null && !_isInkCapturing && !_isCommitting && !_isErasing;
 
     private void RequestErase(Point documentPoint)

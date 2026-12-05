@@ -165,6 +165,23 @@ public sealed partial class ClientHomeViewModel : ObservableObject
     internal Task EraseAtAsync(float x, float y) =>
         RunWorkspaceOperationAsync(token => _facade.EraseAtAsync(x, y, token));
 
+    /// <summary>替换当前选择；选择变化不产生内容变更与脏标记。</summary>
+    internal Task SetSelectionAsync(IReadOnlyList<string> objectIds) =>
+        RunWorkspaceOperationAsync(token => _facade.SetSelectionAsync(objectIds, token));
+
+    /// <summary>按文档坐标偏移移动当前选择。</summary>
+    internal Task MoveSelectionAsync(float dx, float dy) =>
+        RunWorkspaceOperationAsync(token => _facade.MoveSelectionAsync(dx, dy, token));
+
+    /// <summary>把当前选择中的对象调整到目标边界。</summary>
+    internal Task ResizeSelectionAsync(IReadOnlyList<ProductObjectBoundsDto> bounds) =>
+        RunWorkspaceOperationAsync(token => _facade.ResizeSelectionAsync(bounds, token));
+
+    /// <summary>绕文档坐标轴心旋转当前选择。</summary>
+    internal Task RotateSelectionAsync(float angleDegrees, float pivotX, float pivotY) =>
+        RunWorkspaceOperationAsync(
+            token => _facade.RotateSelectionAsync(angleDegrees, pivotX, pivotY, token));
+
     partial void OnSelectedPageIdChanged(string? value)
     {
         if (_isApplyingSnapshot && !string.IsNullOrWhiteSpace(value))

@@ -245,6 +245,106 @@ internal sealed class LegacyBoardRuntime : IAsyncDisposable
         }
     }
 
+    internal async Task<RuntimeWorkspaceOperationResult> SetSelectionAsync(
+        IReadOnlyList<Guid> objectIds,
+        CancellationToken cancellationToken = default)
+    {
+        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            var session = await EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
+            await session.SetSelectedObjectIdsAsync(objectIds, cancellationToken).ConfigureAwait(false);
+            return await CaptureOperationResultAsync(session, contentChanged: false, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    internal async Task<RuntimeWorkspaceOperationResult> MoveSelectionAsync(
+        float dx,
+        float dy,
+        CancellationToken cancellationToken = default)
+    {
+        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            var session = await EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
+            var selectedIds = await session.GetSelectedObjectIdsAsync(cancellationToken).ConfigureAwait(false);
+            if (selectedIds.Count == 0)
+            {
+                return await CaptureOperationResultAsync(session, contentChanged: false, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            var operation = await session.MoveObjectsAsync(selectedIds, dx, dy, ct: cancellationToken)
+                .ConfigureAwait(false);
+            return await CaptureOperationResultAsync(session, operation.Changed, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    internal async Task<RuntimeWorkspaceOperationResult> ResizeSelectionAsync(
+        IReadOnlyList<(Guid Id, float X, float Y, float Width, float Height)> bounds,
+        CancellationToken cancellationToken = default)
+    {
+        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            var session = await EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
+            var operation = await session.ResizeBoundsAsync(bounds, cancellationToken).ConfigureAwait(false);
+            return await CaptureOperationResultAsync(session, operation.Changed, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    internal async Task<RuntimeWorkspaceOperationResult> RotateSelectionAsync(
+        float angleDegrees,
+        float pivotX,
+        float pivotY,
+        CancellationToken cancellationToken = default)
+    {
+        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            var session = await EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
+            var selectedIds = await session.GetSelectedObjectIdsAsync(cancellationToken).ConfigureAwait(false);
+            if (selectedIds.Count == 0)
+            {
+                return await CaptureOperationResultAsync(session, contentChanged: false, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            var operation = await session.RotateObjectsAsync(
+                    selectedIds,
+                    angleDegrees,
+                    pivotX,
+                    pivotY,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return await CaptureOperationResultAsync(session, operation.Changed, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _lifecycleGate.WaitAsync().ConfigureAwait(false);

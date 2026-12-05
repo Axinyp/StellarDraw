@@ -54,10 +54,34 @@ internal interface IWhiteboardApplicationFacade
         float x,
         float y,
         CancellationToken cancellationToken = default);
+
+    /// <summary>用给定对象集合替换当前选择；空集合等价于清除选择。</summary>
+    Task<ApplicationResult<WorkspaceOperationResultDto>> SetSelectionAsync(
+        IReadOnlyList<string> objectIds,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>按文档坐标偏移移动当前选择，提交一条内容变更。</summary>
+    Task<ApplicationResult<WorkspaceOperationResultDto>> MoveSelectionAsync(
+        float dx,
+        float dy,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>把当前选择中的对象调整到给定轴对齐边界。</summary>
+    Task<ApplicationResult<WorkspaceOperationResultDto>> ResizeSelectionAsync(
+        IReadOnlyList<ProductObjectBoundsDto> bounds,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>绕文档坐标中的轴心旋转当前选择。</summary>
+    Task<ApplicationResult<WorkspaceOperationResultDto>> RotateSelectionAsync(
+        float angleDegrees,
+        float pivotX,
+        float pivotY,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
-/// Shell 可安全持有和呈现的工作区状态；不包含 Session、页面模型、选区或 WPF 对象。
+/// Shell 可安全持有和呈现的工作区状态；不包含 Session、页面模型或 WPF 对象。
+/// 当前页画布快照携带已过滤的对象选择集，供交互层绘制选择框。
 /// </summary>
 internal sealed record WorkspaceSnapshotDto(
     long Revision,
@@ -80,14 +104,16 @@ internal sealed record WorkspacePageDto(
     long Revision);
 
 /// <summary>
-/// 当前页面的只读显示模型。对象已由 adapter 过滤、排序和脱敏，不能反向取得 legacy 页面数据。
+/// 当前页面的只读显示模型。对象已由 adapter 过滤、排序和脱敏，不能反向取得 legacy 页面数据；
+/// <see cref="SelectedObjectIds"/> 只包含当前页快照中仍可显示的对象标识。
 /// </summary>
 internal sealed record CanvasSnapshotDto(
     string PageId,
     long Revision,
     CanvasSizeDto CanvasSize,
     string Background,
-    IReadOnlyList<CanvasObjectDto> Objects);
+    IReadOnlyList<CanvasObjectDto> Objects,
+    IReadOnlyList<string>? SelectedObjectIds = null);
 
 /// <summary>画布对象共同的安全显示元数据。</summary>
 internal abstract record CanvasObjectDto(
@@ -233,6 +259,14 @@ internal sealed record WorkspaceOperationResultDto(
 /// </summary>
 internal sealed record ProductStrokeInputDto(
     IReadOnlyList<ProductStrokePointDto> Points);
+
+/// <summary>选择对象的目标轴对齐边界，坐标是当前页的文档坐标。</summary>
+internal sealed record ProductObjectBoundsDto(
+    string Id,
+    float X,
+    float Y,
+    float Width,
+    float Height);
 
 /// <summary>笔迹采样点；压力只作为持久化输入，不参与产品显示契约。</summary>
 internal sealed record ProductStrokePointDto(float X, float Y, float Pressure);

@@ -168,6 +168,33 @@ public sealed class MainWindowShellTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(ApplicationResult<WorkspaceOperationResultDto>.Failure(
                 ProductErrorCode.RuntimeUnavailable));
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> SetSelectionAsync(
+            IReadOnlyList<string> objectIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                ProductErrorCode.RuntimeUnavailable));
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> MoveSelectionAsync(
+            float dx,
+            float dy,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                ProductErrorCode.RuntimeUnavailable));
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> ResizeSelectionAsync(
+            IReadOnlyList<ProductObjectBoundsDto> bounds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                ProductErrorCode.RuntimeUnavailable));
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> RotateSelectionAsync(
+            float angleDegrees,
+            float pivotX,
+            float pivotY,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                ProductErrorCode.RuntimeUnavailable));
     }
 
     private static async Task WaitForInitializationAsync(MainWindowViewModel viewModel)

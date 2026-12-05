@@ -333,6 +333,25 @@ public sealed class DocumentPersistenceTests
             float y,
             CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "erase-stamp");
 
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> SetSelectionAsync(
+            IReadOnlyList<string> objectIds,
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(false, "selection-stamp");
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> MoveSelectionAsync(
+            float dx,
+            float dy,
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "move-stamp");
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> ResizeSelectionAsync(
+            IReadOnlyList<ProductObjectBoundsDto> bounds,
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "resize-stamp");
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> RotateSelectionAsync(
+            float angleDegrees,
+            float pivotX,
+            float pivotY,
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "rotate-stamp");
+
         private static Task<ApplicationResult<WorkspaceOperationResultDto>> CompleteOperationAsync(
             bool changed,
             string stamp) =>

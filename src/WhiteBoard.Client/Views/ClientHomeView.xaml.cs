@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
+using WhiteBoard.Client.Application.Contracts;
 using WhiteBoard.Client.Application.Input;
+using WhiteBoard.Client.Controls;
 using WhiteBoard.Client.ViewModels;
 
 namespace WhiteBoard.Client.Views;
@@ -20,6 +22,10 @@ public partial class ClientHomeView : UserControl
         InitializeComponent();
         CanvasPreview.StrokeCommitter = CommitInkStrokeAsync;
         CanvasPreview.EraseCommitter = EraseAtAsync;
+        CanvasPreview.SelectionCommitter = SetSelectionAsync;
+        CanvasPreview.MoveCommitter = MoveSelectionAsync;
+        CanvasPreview.ResizeCommitter = ResizeSelectionAsync;
+        CanvasPreview.RotateCommitter = RotateSelectionAsync;
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -32,6 +38,13 @@ public partial class ClientHomeView : UserControl
         Focus();
     }
 
+    private void OnSelectToolToggled(object sender, RoutedEventArgs e)
+    {
+        CanvasPreview.Tool = SelectToolToggle.IsChecked == true
+            ? ProductCanvasTool.Select
+            : ProductCanvasTool.Ink;
+    }
+
     private async Task CommitInkStrokeAsync(IReadOnlyList<ProductInkPoint> points)
     {
         if (DataContext is ClientHomeViewModel viewModel)
@@ -42,5 +55,29 @@ public partial class ClientHomeView : UserControl
     {
         if (DataContext is ClientHomeViewModel viewModel)
             await viewModel.EraseAtAsync(x, y);
+    }
+
+    private async Task SetSelectionAsync(IReadOnlyList<string> objectIds)
+    {
+        if (DataContext is ClientHomeViewModel viewModel)
+            await viewModel.SetSelectionAsync(objectIds);
+    }
+
+    private async Task MoveSelectionAsync(float dx, float dy)
+    {
+        if (DataContext is ClientHomeViewModel viewModel)
+            await viewModel.MoveSelectionAsync(dx, dy);
+    }
+
+    private async Task ResizeSelectionAsync(IReadOnlyList<ProductObjectBoundsDto> bounds)
+    {
+        if (DataContext is ClientHomeViewModel viewModel)
+            await viewModel.ResizeSelectionAsync(bounds);
+    }
+
+    private async Task RotateSelectionAsync(float angleDegrees, float pivotX, float pivotY)
+    {
+        if (DataContext is ClientHomeViewModel viewModel)
+            await viewModel.RotateSelectionAsync(angleDegrees, pivotX, pivotY);
     }
 }

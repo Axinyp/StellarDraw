@@ -36,6 +36,13 @@
                            Text="{Binding Document.DocumentMessage}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <ToggleButton x:Name="SelectToolToggle"
+                              Margin="0,0,8,0"
+                              Padding="12,6"
+                              Checked="OnSelectToolToggled"
+                              Content="选择"
+                              ToolTip="选择与变换"
+                              Unchecked="OnSelectToolToggled" />
                 <Button Margin="0,0,8,0"
                         Padding="12,6"
                         Command="{Binding CreateNewDocumentCommand}"

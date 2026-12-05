@@ -140,3 +140,14 @@ internal sealed record ProductStrokePointDto(float X, float Y, float Pressure);
 3. **关闭保护**：文档有未保存更改时 `OnClosing` 取消关闭，显示窗口内确认层（保存并关闭 / 放弃更改 / 取消）；选择保存后文档仍为脏则保持打开。不使用系统 MessageBox——远程桌面/安全管控环境下模态框会不可见地阻塞。
 4. **本地化**：`Close.UnsavedMessage`、`Close.Save`、`Close.Discard`、`Close.Cancel` 入中英 resx，确认层通过 `{loc:Loc}` 绑定。
 5. **测试**：`MainWindowShellTests.Title_ReflectsDocumentNameAndUnsavedState`；快捷键与关闭确认层的真实交互验证待统一回归时补。
+
+## 选择与变换切片（2026-12-05）
+
+在笔迹/擦除之上接入选择与变换，新增「选择」工具开关（默认「笔」）。
+
+1. **facade 命令**：`SetSelectionAsync`（替换/清空选择，不产生内容变更）、`MoveSelectionAsync(dx, dy)`、`ResizeSelectionAsync(bounds[])`、`RotateSelectionAsync(angle, pivotX, pivotY)`；坐标/尺寸非有限或非法 ID 返回 `DocumentInvalid`。
+2. **runtime**：选择走 `SetSelectedObjectIdsAsync`；移动/缩放/旋转先读当前选择再调用 `MoveObjectsAsync`/`ResizeBoundsAsync`/`RotateObjectsAsync`，内容变更走 legacy 历史，选择变化 `ContentChanged=false`。
+3. **快照**：`CanvasSnapshotDto` 增加 `SelectedObjectIds`，adapter 只保留当前页仍可显示的对象标识。
+4. **交互**：选择工具下单击选中/空白清空、空白拖动框选（Ctrl 加选）、拖动选中对象移动、八向手柄缩放、顶部旋转手柄；拖动过程只做本地预览，释放时提交一条命令；选择命中按对象边界（legacy 空间索引语义，容差 4 文档像素），无需新增 legacy API。
+5. **`ContentStamp` 语义**：选择不写内容标识；移动/缩放/旋转进入撤销历史并触发脏标记。
+6. **测试**：facade 假实现已同步；真实交互与产品级读写回归待统一补。

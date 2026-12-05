@@ -512,6 +512,29 @@ public sealed class ApplicationFacadeContractsTests
             CancellationToken cancellationToken = default) =>
             CompleteOperationAsync("page-1", 1, contentChanged: true);
 
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> SetSelectionAsync(
+            IReadOnlyList<string> objectIds,
+            CancellationToken cancellationToken = default) =>
+            CompleteOperationAsync("page-1", 1, contentChanged: false);
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> MoveSelectionAsync(
+            float dx,
+            float dy,
+            CancellationToken cancellationToken = default) =>
+            CompleteOperationAsync("page-1", 1, contentChanged: true);
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> ResizeSelectionAsync(
+            IReadOnlyList<ProductObjectBoundsDto> bounds,
+            CancellationToken cancellationToken = default) =>
+            CompleteOperationAsync("page-1", 1, contentChanged: true);
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> RotateSelectionAsync(
+            float angleDegrees,
+            float pivotX,
+            float pivotY,
+            CancellationToken cancellationToken = default) =>
+            CompleteOperationAsync("page-1", 1, contentChanged: true);
+
         private static Task<ApplicationResult<WorkspaceOperationResultDto>> CompleteOperationAsync(
             string currentPageId,
             long revision,
@@ -601,6 +624,25 @@ public sealed class ApplicationFacadeContractsTests
         public Task<ApplicationResult<WorkspaceOperationResultDto>> EraseAtAsync(
             float x,
             float y,
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true);
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> SetSelectionAsync(
+            IReadOnlyList<string> objectIds,
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(false);
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> MoveSelectionAsync(
+            float dx,
+            float dy,
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true);
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> ResizeSelectionAsync(
+            IReadOnlyList<ProductObjectBoundsDto> bounds,
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true);
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> RotateSelectionAsync(
+            float angleDegrees,
+            float pivotX,
+            float pivotY,
             CancellationToken cancellationToken = default) => CompleteOperationAsync(true);
 
         private static Task<ApplicationResult<WorkspaceOperationResultDto>> CompleteOperationAsync(

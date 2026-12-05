@@ -92,7 +92,7 @@ P5 由同一个 Product runtime 输出当前页的只读 `CanvasSnapshotDto`，�
 
 1. 新建文档、选页、增删改页和 Undo/Redo 产品用例；
 2. 由同一 Product runtime 提供只读画布快照和渲染模型；
-3. 基于产品命令实现笔迹、擦除、选择、变换和图片插入（笔迹与擦除最小切片已落地，见 `docs/product-command-editing.md`；选择/变换/图片待后续）；
+3. 基于产品命令实现笔迹、擦除、选择、变换和图片插入（笔迹、擦除、选择/移动/缩放/旋转已落地，见 `docs/product-command-editing.md`；图片插入待后续）；
 4. 由真实 mutation 事件建立 dirty tracking、关闭确认和恢复机制；
 5. 最后接入协作、AI 与 MCP，并且只调用产品用例，不直接持有 WPF 或 Domain Session。
 
