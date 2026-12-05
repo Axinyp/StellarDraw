@@ -1,0 +1,121 @@
+# 产品命令式笔迹编辑（P6 最小切片）
+
+## 目的
+
+在正式产品运行时（`WhiteBoard.Client` + `WhiteBoard.Client.LegacyAdapters`）上验证第一项真实编辑能力：**手写笔迹输入**。所有写入必须经过产品 facade 命令，不得让 UI 直接接触 legacy Session、PageModel 或 plugin View。
+
+本文档是 P6 的需求与边界收敛稿。批准后才进入实现。
+
+## 现状基线
+
+| 能力 | 位置 | 状态 |
+|---|---|---|
+| 产品 facade（快照/保存/新建/选页/撤销/重做） | `src/WhiteBoard.Client.Application.Contracts/IWhiteboardApplicationFacade.cs` | 只读 + 工作区命令 |
+| legacy runtime 串行门闩 | `src/WhiteBoard.Client.LegacyAdapters/LegacyBoardRuntime.cs` | 已有，`_lifecycleGate` 串行全部调用 |
+| 产品操作协调器（FIFO + generation + sequence） | `src/WhiteBoard.Client/Application/Operations/ProductOperationCoordinator.cs` | 已有 |
+| 只读画布预览 | `src/WhiteBoard.Client/Controls/ProductCanvasPreview.cs` | 纯 `DrawingContext` 渲染，无输入 |
+| legacy 写入原语 | `legacy/src/WhiteBoard.Core/Domain/WhiteboardSession.cs` | `AddStrokeAsync`、`EraseAtAsync`，均进入可撤销历史 |
+| 脏标记与内容标识 | `DocumentViewModel.ObserveContentMutation` + `ContentStamp` | 已有，靠 `ContentChanged` 驱动 |
+
+P6 命令沿用现有管道：`ViewModel → IProductOperationCoordinator → IWhiteboardApplicationFacade → LegacyBoardRuntime → WhiteboardSession`，返回权威 `WorkspaceSnapshotDto` + `ContentStamp`。
+
+## 本期交付（最小切片）
+
+1. **facade 新命令**（`IWhiteboardApplicationFacade`）：
+   - `CommitStrokeAsync(ProductStrokeInputDto stroke, CancellationToken)`：提交一条完整笔迹，返回 `ApplicationResult<WorkspaceOperationResultDto>`，`ContentChanged = true`。
+2. **runtime 新方法**（`LegacyBoardRuntime`）：
+   - `CommitStrokeAsync`：在 `_lifecycleGate` 内把产品输入映射为 `StrokeObject(points, style)`，调用 `session.AddStrokeAsync`，再走 `CaptureOperationResultAsync`。
+3. **adapter 输入映射与校验**（`LegacyWhiteboardApplicationFacade`）：
+   - 产品点 `(X, Y, Pressure)` → `PressurePoint(X, Y, Pressure, TimestampMs)`，时间戳由 adapter 单调生成；
+   - 点数 2..`ProductDocumentLimits.MaxCanvasStrokePointCount`，坐标/压感必须有限，越界返回 `DocumentInvalid`；
+   - 笔型固定 `PenType.Pen`，颜色、粗细由固定样式表给出（见决策点 D2）。
+4. **输入采集与在途预览**（`ProductCanvasPreview`）：
+   - 新增鼠标 + 触控笔（WPF Stylus）输入：`MouseLeftButtonDown/Move/Up` 与 `StylusDown/Move/Up` 二选一按设备进入；
+   - 控件像素坐标经当前 render 变换（scale + offset）反算为文档坐标；
+   - 采样抽稀：相邻点距离 < 0.5 文档像素丢弃；鼠标压感固定 0.5，触控笔取 0..1 归一化值；
+   - 在途笔画只存在于控件内（本地 `DrawingContext` 预览层），**pen-up 时一次性提交**，不逐点跨层调用；
+   - 提交期间存在在途命令时忽略新的 pen-down（最简线性策略，不做输入队列）。
+5. **ViewModel 命令**（`ClientHomeViewModel`）：
+   - 新增 `CommitStrokeAsync`，经协调器执行，应用返回快照，`ContentChanged` 为真时调用 `Document.ObserveContentMutation(stamp)`；
+   - 失败只更新 `WorkspaceMessage`，不弹窗、不吞异常。
+6. **视图接线**（`ClientHomeView.xaml(.cs)`）：
+   - `ProductCanvasPreview.InkStrokeCompleted` 事件带产品点集，code-behind 转交 `ClientHomeViewModel.CommitStrokeAsync`；
+   - 预览标题由「当前页预览（只读）」改为「当前页画布」。
+
+## 明确不做
+
+- 选择、拖拽、变换、图片/文本/形状插入；
+- 笔型工具栏（颜色、粗细、荧光笔切换）；
+- 橡皮擦（见决策点 D1，默认不进本期）；
+- 逐点实时压力曲线重采样、笔迹预测、惯性平滑；
+- 协作、AI、MCP、plugin View，以及任何 legacy 编辑 UI（`InkSurface`）复用；
+- 对 legacy `WhiteboardSession` 的任何修改。
+
+## 数据契约
+
+```csharp
+internal sealed record ProductStrokeInputDto(
+    IReadOnlyList<ProductStrokePointDto> Points);
+
+internal sealed record ProductStrokePointDto(float X, float Y, float Pressure);
+```
+
+- 不改动现有 `WorkspaceSnapshotDto`/`CanvasSnapshotDto`；提交后的权威快照由既有映射产生，新笔画以 `CanvasStrokeDto` 出现在 `CurrentCanvas.Objects`。
+- `ContentStamp` 语义不变：提交笔迹改变持久化内容，页面选择不改变。
+
+## 关键流程
+
+1. pen-down：控件记录起点，进入在途状态，`InvalidateVisual` 绘制预览折线。
+2. pen-move：抽稀后追加点，本地重绘；不触碰 VM/facade。
+3. pen-up：
+   - 点数 < 2 直接丢弃（单击不成笔画）；
+   - 控件置 `IsCommitting`，调用 VM 命令；
+   - 成功：应用权威快照（含新笔画），控件清空在途层；失败：清空在途层并显示失败文案。
+4. 撤销/重做：既有 `UndoCommand`/`RedoCommand` 不变，legacy 历史每笔一条记录（见决策点 D3）。
+
+## 并发与失败
+
+- 笔迹提交与保存、选页、撤销同处协调器 FIFO，天然串行；保存进行中画下的一笔会排队在保存之后。
+- 运行时不可用（`RuntimeUnavailable`）、文档无效（`DocumentInvalid`）、取消、内部失败均按 facade 既有错误码返回；控件与 VM 不区分具体异常。
+- 进程内取消：本期不提供「取消在途笔画」的 UI，仅 pen-up 前异常终端（窗口关闭）时丢弃在途点。
+
+## 性能约束
+
+- 一次笔迹 = 一次命令 = 一次全页快照 + 一次内容哈希；legacy 快照按页序列化，单笔规模下可接受。
+- 采样点上限直接复用 `MaxCanvasStrokePointCount`（10000）；超出上限直接返回 `DocumentInvalid`，控件与 adapter 都不静默截断。
+- 在途预览不触发快照、不分配 bitmaps；仅持有一个 `List<ProductStrokePointDto>`。
+
+## 测试面
+
+| 层 | 用例 |
+|---|---|
+| adapter 单测 | 点映射压力/时间戳单调；点数越界、NaN/Infinity → `DocumentInvalid`；成功返回经快照含新 `CanvasStrokeDto` |
+| runtime 单测 | 提交后快照对象数 +1、`ContentStamp` 变化；撤销后恢复且可用性正确；已在 `_lifecycleGate` 内串行（并发提交不交叉） |
+| ViewModel 单测 | 命令经协调器；`ContentChanged` 触发 `ObserveContentMutation`；失败只更新消息 |
+| 控件单测（无 STA 纯函数） | 像素→文档坐标反算含 scale/offset 与边界裁剪；抽稀阈值 |
+| 手工/走查 | 鼠标画一笔 → 出现笔迹、修订 +1、标题脏标记；撤销一次消失；保存重开仍在；触控笔压感不崩溃（压感值不参与渲染差异验收） |
+
+## 验收标准
+
+1. 鼠标或触控笔画一笔，笔迹出现在画布；`Revision` 递增，`ContentChanged` 为真。
+2. 撤销一次，笔迹消失；重做一次恢复。
+3. 保存 → 关闭 → 打开，笔迹仍在且 `ContentStamp` 与保存时一致。
+4. 提交失败（模拟 `RuntimeUnavailable`）只更新状态文案，画布保持上一次权威快照。
+5. 构建 0 警告；所有既有测试保持全绿。
+
+## 待确认决策点
+
+- **D1 橡皮擦（已确认）**：本期不纳入；下一刀再引入命中测试与撤销粒度。
+- **D2 笔型（已确认）**：固定黑色圆笔 3px，常量在 `LegacyBoardRuntime`；工具栏留到后续切片。
+- **D3 撤销粒度（默认采纳）**：每笔一条历史（legacy 原生），不做笔迹合并。
+- **D4 输入设备（默认采纳）**：鼠标 + 触控笔；触摸按鼠标路径处理，不做掌拒/惯性。
+
+## 实现记录（2026-12-05）
+
+- 契约：`IWhiteboardApplicationFacade.CommitStrokeAsync` + `ProductStrokeInputDto/ProductStrokePointDto`。
+- 运行时：`LegacyBoardRuntime.CommitStrokeAsync` 在既有 `_lifecycleGate` 内调用 `WhiteboardSession.AddStrokeAsync`。
+- 适配：`LegacyWhiteboardApplicationFacade` 校验点数 2..10000、坐标/压感有限且压感 0..1，映射为单调时间戳的 `PressurePoint`。
+- 输入：`ProductCanvasPreview` 增加鼠标/触控笔采集、0.5 文档像素抽稀、在途笔画本地绘制、pen-up 整笔提交；提交期间拒绝新手势。
+- 接线：`ClientHomeView` code-behind 把 `StrokeCommitter` 指向 `ClientHomeViewModel.CommitInkStrokeAsync`。
+- 测试：`tests/WhiteBoard.Client.Tests/ProductInkCommitTests.cs`（权威快照、stamp 变化、撤销/重做恢复、无效输入不落库、坐标换算），套件 45 项全绿。
+- 未做：真实鼠标/笔交互的人工画布验证（见验收标准第 1 条需人工确认）；橡皮擦、选择、变换、图片/文本插入。

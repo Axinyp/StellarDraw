@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using WhiteBoard.Client.Application.Contracts;
 using WhiteBoard.Client.Application.Document;
+using WhiteBoard.Client.Application.Input;
 using WhiteBoard.Client.Application.Operations;
 
 namespace WhiteBoard.Client.ViewModels;
@@ -149,6 +150,16 @@ public sealed partial class ClientHomeViewModel : ObservableObject
 
     [RelayCommand]
     private Task RedoAsync() => RunWorkspaceOperationAsync(_facade.RedoAsync);
+
+    /// <summary>提交一条完整笔迹；快照与脏标记由权威工作区结果驱动。</summary>
+    internal Task CommitInkStrokeAsync(IReadOnlyList<ProductInkPoint> points)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+        var stroke = new ProductStrokeInputDto(
+            points.Select(static point =>
+                new ProductStrokePointDto(point.X, point.Y, point.Pressure)).ToArray());
+        return RunWorkspaceOperationAsync(token => _facade.CommitStrokeAsync(stroke, token));
+    }
 
     partial void OnSelectedPageIdChanged(string? value)
     {

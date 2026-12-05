@@ -43,6 +43,11 @@ internal interface IWhiteboardApplicationFacade
     /// <summary>重做当前 runtime 的下一项可重做内容操作。</summary>
     Task<ApplicationResult<WorkspaceOperationResultDto>> RedoAsync(
         CancellationToken cancellationToken = default);
+
+    /// <summary>提交一条完整手写笔迹并返回权威工作区快照。</summary>
+    Task<ApplicationResult<WorkspaceOperationResultDto>> CommitStrokeAsync(
+        ProductStrokeInputDto stroke,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -216,6 +221,15 @@ internal sealed record WorkspaceOperationResultDto(
     bool ContentChanged,
     WorkspaceSnapshotDto Workspace,
     string ContentStamp);
+
+/// <summary>
+/// 一次完整手写笔迹输入。坐标是当前页的文档坐标，压感已归一化到 0..1。
+/// </summary>
+internal sealed record ProductStrokeInputDto(
+    IReadOnlyList<ProductStrokePointDto> Points);
+
+/// <summary>笔迹采样点；压力只作为持久化输入，不参与产品显示契约。</summary>
+internal sealed record ProductStrokePointDto(float X, float Y, float Pressure);
 
 /// <summary>同一持久化文档版本的 package 与不透明内容标识。</summary>
 internal sealed record DocumentPackageSnapshotDto(

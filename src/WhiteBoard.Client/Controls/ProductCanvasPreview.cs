@@ -1,17 +1,29 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using WhiteBoard.Client.Application.Contracts;
+using WhiteBoard.Client.Application.Input;
 
 namespace WhiteBoard.Client.Controls;
 
 /// <summary>
-/// 只消费产品画布 DTO 的非交互预览控件，不持有 legacy 页面、Session 或编辑状态。
+/// 消费产品画布 DTO 的预览控件，可选接受指针输入提交完整笔迹；
+/// 不持有 legacy 页面、Session 或编辑状态。
 /// </summary>
 public sealed class ProductCanvasPreview : FrameworkElement
 {
+    private const float ProductPenThickness = 3f;
+    private const float MinimumSampleDistance = 0.5f;
+
+    private readonly List<ProductInkPoint> _inProgressPoints = [];
+    private ProductInkPoint[]? _pendingStroke;
+    private ProductInkPoint? _lastSample;
+    private bool _isInkCapturing;
+    private bool _isCommitting;
+
     /// <summary>当前待显示的 <see cref="CanvasSnapshotDto"/>；其他值安全呈现为空画布。</summary>
     public static readonly DependencyProperty SnapshotProperty =
         DependencyProperty.Register(
@@ -27,6 +39,12 @@ public sealed class ProductCanvasPreview : FrameworkElement
         set => SetValue(SnapshotProperty, value);
     }
 
+    /// <summary>
+    /// 提交一条完整笔迹（文档坐标、压感 0..1）；为空表示画布只读。
+    /// 提交结束后控件清除在途预览，失败反馈由提交方负责。
+    /// </summary>
+    public Func<IReadOnlyList<ProductInkPoint>, Task>? StrokeCommitter { get; set; }
+
     /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize) => new(480, 270);
 
@@ -34,23 +52,16 @@ public sealed class ProductCanvasPreview : FrameworkElement
     protected override void OnRender(DrawingContext drawingContext)
     {
         base.OnRender(drawingContext);
+        drawingContext.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
+
         var snapshot = Snapshot as CanvasSnapshotDto;
-        if (!TryGetCanvasSize(snapshot, out var canvasSize))
+        if (!TryGetCanvasSize(snapshot, out var canvasSize) ||
+            !TryGetCanvasLayout(RenderSize, canvasSize, out var scale, out var offset))
         {
             DrawEmptyCanvas(drawingContext, RenderSize);
             return;
         }
 
-        var scale = Math.Min(RenderSize.Width / canvasSize.Width, RenderSize.Height / canvasSize.Height);
-        if (!double.IsFinite(scale) || scale <= 0)
-        {
-            DrawEmptyCanvas(drawingContext, RenderSize);
-            return;
-        }
-
-        var offset = new Vector(
-            (RenderSize.Width - canvasSize.Width * scale) / 2,
-            (RenderSize.Height - canvasSize.Height * scale) / 2);
         drawingContext.PushTransform(new MatrixTransform(
             new Matrix(scale, 0, 0, scale, offset.X, offset.Y)));
         try
@@ -61,6 +72,11 @@ public sealed class ProductCanvasPreview : FrameworkElement
                 new Rect(new Point(), canvasSize));
             foreach (var canvasObject in snapshot.Objects)
                 RenderObjectSafely(drawingContext, canvasObject);
+
+            if (_pendingStroke is { Length: >= 2 })
+                DrawInkStroke(drawingContext, _pendingStroke);
+            else if (_inProgressPoints.Count >= 2)
+                DrawInkStroke(drawingContext, _inProgressPoints);
         }
         finally
         {
@@ -82,6 +98,241 @@ public sealed class ProductCanvasPreview : FrameworkElement
 
         canvasSize = new Size(snapshot.CanvasSize.Width, snapshot.CanvasSize.Height);
         return true;
+    }
+
+    internal static bool TryGetCanvasLayout(
+        Size renderSize,
+        Size canvasSize,
+        out double scale,
+        out Vector offset)
+    {
+        scale = Math.Min(renderSize.Width / canvasSize.Width, renderSize.Height / canvasSize.Height);
+        offset = default;
+        if (!double.IsFinite(scale) || scale <= 0)
+            return false;
+
+        offset = new Vector(
+            (renderSize.Width - canvasSize.Width * scale) / 2,
+            (renderSize.Height - canvasSize.Height * scale) / 2);
+        return true;
+    }
+
+    internal static bool TryConvertToDocumentPoint(
+        Size renderSize,
+        CanvasSnapshotDto? snapshot,
+        Point position,
+        out Point documentPoint)
+    {
+        documentPoint = default;
+        if (!TryGetCanvasSize(snapshot, out var canvasSize) ||
+            !TryGetCanvasLayout(renderSize, canvasSize, out var scale, out var offset))
+        {
+            return false;
+        }
+
+        var x = (position.X - offset.X) / scale;
+        var y = (position.Y - offset.Y) / scale;
+        if (!double.IsFinite(x) || !double.IsFinite(y))
+            return false;
+
+        documentPoint = new Point(x, y);
+        return true;
+    }
+
+    /// <inheritdoc />
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        if (!CanBeginStroke() ||
+            !TryConvertToDocumentPoint(
+                RenderSize, Snapshot as CanvasSnapshotDto, e.GetPosition(this), out var point))
+        {
+            return;
+        }
+
+        CaptureMouse();
+        BeginStroke(point, 0.5f);
+        e.Handled = true;
+    }
+
+    /// <inheritdoc />
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (!_isInkCapturing || e.LeftButton != MouseButtonState.Pressed)
+            return;
+
+        if (TryConvertToDocumentPoint(
+                RenderSize, Snapshot as CanvasSnapshotDto, e.GetPosition(this), out var point))
+        {
+            AppendSample(point, 0.5f);
+        }
+
+        e.Handled = true;
+    }
+
+    /// <inheritdoc />
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonUp(e);
+        if (!_isInkCapturing)
+            return;
+
+        if (TryConvertToDocumentPoint(
+                RenderSize, Snapshot as CanvasSnapshotDto, e.GetPosition(this), out var point))
+        {
+            AppendSample(point, 0.5f);
+        }
+
+        CompleteStroke();
+        ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    /// <inheritdoc />
+    protected override void OnStylusDown(StylusDownEventArgs e)
+    {
+        base.OnStylusDown(e);
+        if (!CanBeginStroke())
+            return;
+
+        var points = e.GetStylusPoints(this);
+        if (points.Count == 0 ||
+            !TryConvertToDocumentPoint(
+                RenderSize, Snapshot as CanvasSnapshotDto, points[0].ToPoint(), out var point))
+        {
+            return;
+        }
+
+        CaptureStylus();
+        BeginStroke(point, points[0].PressureFactor);
+        for (var index = 1; index < points.Count; index++)
+            AppendStylusSample(points[index]);
+        e.Handled = true;
+    }
+
+    /// <inheritdoc />
+    protected override void OnStylusMove(StylusEventArgs e)
+    {
+        base.OnStylusMove(e);
+        if (!_isInkCapturing)
+            return;
+
+        foreach (var point in e.GetStylusPoints(this))
+            AppendStylusSample(point);
+        e.Handled = true;
+    }
+
+    /// <inheritdoc />
+    protected override void OnStylusUp(StylusEventArgs e)
+    {
+        base.OnStylusUp(e);
+        if (!_isInkCapturing)
+            return;
+
+        foreach (var point in e.GetStylusPoints(this))
+            AppendStylusSample(point);
+        CompleteStroke();
+        ReleaseStylusCapture();
+        e.Handled = true;
+    }
+
+    /// <inheritdoc />
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (_isInkCapturing)
+            CompleteStroke();
+    }
+
+    /// <inheritdoc />
+    protected override void OnLostStylusCapture(StylusEventArgs e)
+    {
+        base.OnLostStylusCapture(e);
+        if (_isInkCapturing)
+            CompleteStroke();
+    }
+
+    private bool CanBeginStroke() =>
+        StrokeCommitter is not null && !_isInkCapturing && !_isCommitting;
+
+    private void BeginStroke(Point documentPoint, float pressure)
+    {
+        _isInkCapturing = true;
+        _pendingStroke = null;
+        _inProgressPoints.Clear();
+        _lastSample = null;
+        AppendSample(documentPoint, pressure);
+    }
+
+    private void AppendStylusSample(StylusPoint point)
+    {
+        if (TryConvertToDocumentPoint(
+                RenderSize, Snapshot as CanvasSnapshotDto, point.ToPoint(), out var documentPoint))
+        {
+            AppendSample(documentPoint, point.PressureFactor);
+        }
+    }
+
+    private void AppendSample(Point documentPoint, float pressure)
+    {
+        var normalizedPressure = float.IsFinite(pressure) ? Math.Clamp(pressure, 0f, 1f) : 0.5f;
+        var sample = new ProductInkPoint(
+            (float)documentPoint.X, (float)documentPoint.Y, normalizedPressure);
+        if (_lastSample is { } last && GetDistance(last, sample) < MinimumSampleDistance)
+            return;
+
+        _inProgressPoints.Add(sample);
+        _lastSample = sample;
+        InvalidateVisual();
+    }
+
+    private static float GetDistance(ProductInkPoint first, ProductInkPoint second)
+    {
+        var dx = first.X - second.X;
+        var dy = first.Y - second.Y;
+        return MathF.Sqrt(dx * dx + dy * dy);
+    }
+
+    private void CompleteStroke()
+    {
+        _isInkCapturing = false;
+        _lastSample = null;
+        var committer = StrokeCommitter;
+        if (_inProgressPoints.Count < 2 || committer is null)
+        {
+            _inProgressPoints.Clear();
+            _pendingStroke = null;
+            InvalidateVisual();
+            return;
+        }
+
+        _pendingStroke = _inProgressPoints.ToArray();
+        _inProgressPoints.Clear();
+        InvalidateVisual();
+        _ = CommitPendingStrokeAsync(committer, _pendingStroke);
+    }
+
+    private async Task CommitPendingStrokeAsync(
+        Func<IReadOnlyList<ProductInkPoint>, Task> committer,
+        ProductInkPoint[] stroke)
+    {
+        _isCommitting = true;
+        try
+        {
+            await committer(stroke);
+        }
+        catch (Exception)
+        {
+            // 失败由提交方通过工作区状态文案反馈；控件只负责清除在途预览。
+        }
+        finally
+        {
+            _isCommitting = false;
+            if (ReferenceEquals(_pendingStroke, stroke))
+                _pendingStroke = null;
+            InvalidateVisual();
+        }
     }
 
     private static Brush CreateBackgroundBrush(string? background)
@@ -196,6 +447,25 @@ public sealed class ProductCanvasPreview : FrameworkElement
             color = Color.FromArgb(120, color.R, color.G, color.B);
         var pen = CreateRoundPen(color, stroke.Style.Thickness);
         drawingContext.DrawGeometry(stroke.Style.IsFilled ? CreateBrush(color) : null, pen, geometry);
+    }
+
+    private static void DrawInkStroke(
+        DrawingContext drawingContext,
+        IReadOnlyList<ProductInkPoint> points)
+    {
+        var geometry = new StreamGeometry();
+        using (var context = geometry.Open())
+        {
+            context.BeginFigure(new Point(points[0].X, points[0].Y), false, false);
+            for (var index = 1; index < points.Count; index++)
+                context.LineTo(new Point(points[index].X, points[index].Y), true, false);
+        }
+        geometry.Freeze();
+
+        drawingContext.DrawGeometry(
+            null,
+            CreateRoundPen(ToColor(0xFF000000), ProductPenThickness),
+            geometry);
     }
 
     private static void RenderShape(DrawingContext drawingContext, CanvasShapeDto shape)

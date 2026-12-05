@@ -2,7 +2,9 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using WhiteBoard.Client.Application.Contracts;
+using WhiteBoard.Contracts.Services;
 using WhiteBoard.Core.Domain;
+using WhiteBoard.Core.Domain.Objects;
 using WhiteBoard.Core.Services;
 
 namespace WhiteBoard.Client.LegacyAdapters;
@@ -13,6 +15,12 @@ namespace WhiteBoard.Client.LegacyAdapters;
 /// </summary>
 internal sealed class LegacyBoardRuntime : IAsyncDisposable
 {
+    private static readonly StrokeStyle ProductPenStyle = new(
+        PenType.Pen,
+        InkType.Normal,
+        0xFF000000,
+        3f);
+
     private readonly Func<WhiteboardSession> _sessionFactory;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly CancellationTokenSource _sessionLifetime = new();
@@ -189,6 +197,26 @@ internal sealed class LegacyBoardRuntime : IAsyncDisposable
             var session = await EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
             var operation = await session.RedoAsync(cancellationToken).ConfigureAwait(false);
             return await CaptureOperationResultAsync(session, operation.Changed, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    internal async Task<RuntimeWorkspaceOperationResult> CommitStrokeAsync(
+        IReadOnlyList<PressurePoint> points,
+        CancellationToken cancellationToken = default)
+    {
+        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            var session = await EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
+            await session.AddStrokeAsync(new StrokeObject(points, ProductPenStyle), cancellationToken)
+                .ConfigureAwait(false);
+            return await CaptureOperationResultAsync(session, contentChanged: true, cancellationToken)
                 .ConfigureAwait(false);
         }
         finally

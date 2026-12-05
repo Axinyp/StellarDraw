@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using WhiteBoard.Client.Application.Contracts;
+using WhiteBoard.Contracts.Services;
 using WhiteBoard.Core.Domain;
 using WhiteBoard.Core.Domain.Objects;
 using WhiteBoard.Core.Services;
@@ -161,6 +162,52 @@ internal sealed class LegacyWhiteboardApplicationFacade : IWhiteboardApplication
             _runtime.RedoAsync,
             "Whiteboard redo failed.",
             cancellationToken);
+
+    public Task<ApplicationResult<WorkspaceOperationResultDto>> CommitStrokeAsync(
+        ProductStrokeInputDto stroke,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryMapStrokePoints(stroke, out var points))
+        {
+            return Task.FromResult(
+                ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                    ProductErrorCode.DocumentInvalid));
+        }
+
+        return ExecuteWorkspaceOperationAsync(
+            token => _runtime.CommitStrokeAsync(points, token),
+            "Whiteboard stroke commit failed.",
+            cancellationToken);
+    }
+
+    private static bool TryMapStrokePoints(
+        ProductStrokeInputDto stroke,
+        out PressurePoint[] points)
+    {
+        points = [];
+        if (stroke.Points is null ||
+            stroke.Points.Count is < 2 or > ProductDocumentLimits.MaxCanvasStrokePointCount)
+        {
+            return false;
+        }
+
+        var mapped = new PressurePoint[stroke.Points.Count];
+        var timestamp = Environment.TickCount64;
+        for (var index = 0; index < mapped.Length; index++)
+        {
+            var point = stroke.Points[index];
+            if (!float.IsFinite(point.X) || !float.IsFinite(point.Y) ||
+                !float.IsFinite(point.Pressure) || point.Pressure is < 0 or > 1)
+            {
+                return false;
+            }
+
+            mapped[index] = new PressurePoint(point.X, point.Y, point.Pressure, timestamp + index);
+        }
+
+        points = mapped;
+        return true;
+    }
 
     private async Task<ApplicationResult<WorkspaceOperationResultDto>> ExecuteWorkspaceOperationAsync(
         Func<CancellationToken, Task<RuntimeWorkspaceOperationResult>> operation,

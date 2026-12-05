@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using WhiteBoard.Client.Application.Input;
 using WhiteBoard.Client.ViewModels;
 
 namespace WhiteBoard.Client.Views;
@@ -17,6 +18,7 @@ public partial class ClientHomeView : UserControl
     public ClientHomeView()
     {
         InitializeComponent();
+        CanvasPreview.StrokeCommitter = CommitInkStrokeAsync;
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -26,5 +28,11 @@ public partial class ClientHomeView : UserControl
 
         _workspaceRequested = true;
         await viewModel.RefreshAsync();
+    }
+
+    private async Task CommitInkStrokeAsync(IReadOnlyList<ProductInkPoint> points)
+    {
+        if (DataContext is ClientHomeViewModel viewModel)
+            await viewModel.CommitInkStrokeAsync(points);
     }
 }

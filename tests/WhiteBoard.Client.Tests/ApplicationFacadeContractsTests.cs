@@ -501,6 +501,11 @@ public sealed class ApplicationFacadeContractsTests
             CancellationToken cancellationToken = default) =>
             CompleteOperationAsync("page-1", 1, contentChanged: false);
 
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> CommitStrokeAsync(
+            ProductStrokeInputDto stroke,
+            CancellationToken cancellationToken = default) =>
+            CompleteOperationAsync("page-1", 1, contentChanged: true);
+
         private static Task<ApplicationResult<WorkspaceOperationResultDto>> CompleteOperationAsync(
             string currentPageId,
             long revision,
@@ -582,6 +587,10 @@ public sealed class ApplicationFacadeContractsTests
 
         public Task<ApplicationResult<WorkspaceOperationResultDto>> RedoAsync(
             CancellationToken cancellationToken = default) => CompleteOperationAsync(false);
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> CommitStrokeAsync(
+            ProductStrokeInputDto stroke,
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true);
 
         private static Task<ApplicationResult<WorkspaceOperationResultDto>> CompleteOperationAsync(
             bool changed) =>
