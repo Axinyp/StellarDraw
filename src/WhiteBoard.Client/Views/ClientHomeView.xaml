@@ -16,6 +16,7 @@
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -89,7 +90,85 @@
             </StackPanel>
         </Grid>
 
-        <Border Grid.Row="1"
+        <StackPanel Grid.Row="1"
+                    Margin="0,0,0,12"
+                    Orientation="Horizontal"
+                    VerticalAlignment="Center">
+            <TextBlock Margin="0,0,6,0"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource App.ForegroundBrush}"
+                       Text="笔型" />
+            <ComboBox Width="96"
+                      Margin="0,0,16,0"
+                      DisplayMemberPath="DisplayName"
+                      ItemsSource="{Binding PenKindOptions}"
+                      SelectedValue="{Binding SelectedPenKind, Mode=TwoWay}"
+                      SelectedValuePath="Kind" />
+            <TextBlock Margin="0,0,6,0"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource App.ForegroundBrush}"
+                       Text="颜色" />
+            <ListBox Margin="0,0,16,0"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     ItemsSource="{Binding PenColors}"
+                     SelectedItem="{Binding SelectedPenColor, Mode=TwoWay}"
+                     SelectionMode="Single">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Border Width="18"
+                                Height="18"
+                                Background="{Binding Swatch}"
+                                CornerRadius="3" />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Margin" Value="2" />
+                        <Setter Property="Padding" Value="2" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="Chrome"
+                                            Padding="2"
+                                            BorderBrush="Transparent"
+                                            BorderThickness="2"
+                                            CornerRadius="4">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Chrome" Property="BorderBrush" Value="#FF2E7DF6" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+            </ListBox>
+            <TextBlock Margin="0,0,6,0"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource App.ForegroundBrush}"
+                       Text="粗细" />
+            <Slider Width="120"
+                    VerticalAlignment="Center"
+                    Maximum="24"
+                    Minimum="1"
+                    Value="{Binding StrokeThickness, Mode=TwoWay}" />
+            <TextBlock Width="28"
+                       Margin="8,0,0,0"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource App.ForegroundBrush}"
+                       Text="{Binding StrokeThickness, StringFormat={}{0:0}}" />
+        </StackPanel>
+
+        <Border Grid.Row="2"
                 Padding="12"
                 Background="{DynamicResource App.BackgroundBrush}"
                 BorderBrush="{DynamicResource App.ForegroundBrush}"
@@ -123,11 +202,14 @@
                                                Grid.Column="2"
                                                Margin="0,8,0,0"
                                                MinHeight="240"
+                                               InkColor="{Binding SelectedPenColor.Color}"
+                                               InkThickness="{Binding StrokeThickness}"
+                                               PenKind="{Binding SelectedPenKind}"
                                                Snapshot="{Binding CurrentCanvas}" />
             </Grid>
         </Border>
 
-        <Grid Grid.Row="2" Margin="0,16,0,0">
+        <Grid Grid.Row="3" Margin="0,16,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />

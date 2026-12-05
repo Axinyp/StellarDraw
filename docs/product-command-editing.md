@@ -158,3 +158,10 @@ internal sealed record ProductStrokePointDto(float X, float Y, float Pressure);
 2. **runtime**：读取当前选择后调用 `DeleteObjectsAsync`，每个对象进入 legacy 撤销历史。
 3. **交互**：选择工具下按 `Delete`/`Backspace` 或点击工具栏「删除」。
 4. **测试**：真实 runtime 覆盖删除、撤销恢复与空选择无变更；VM 命令覆盖权威快照应用。
+
+## 笔迹样式切片（2026-12-05）
+
+1. **facade 契约**：`ProductStrokeInputDto` 增加可选 `ProductStrokeStyleDto(PenKind, ColorArgb, Thickness)`；未提供时按画笔、黑色、3 像素提交；`PenKind=Eraser`、粗细非有限、超出 `ProductDocumentLimits.MaxStrokeThickness` 返回 `DocumentInvalid`。
+2. **runtime**：`CommitStrokeAsync` 接受 `StrokeStyle` 构造 `StrokeObject`，样式随页面序列化持久化。
+3. **交互**：样式工具栏提供笔型（画笔/荧光笔/马克笔）、八色板与 1–24 连续笔宽；在途预览使用当前样式（荧光笔显示半透明）；样式只作用于之后提交的新笔迹，legacy 无修改已有对象样式的命令。
+4. **测试**：真实 runtime 覆盖样式落盘与非法样式拒绝；VM 覆盖所选样式进入提交 DTO。

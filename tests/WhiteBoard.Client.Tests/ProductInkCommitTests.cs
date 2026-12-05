@@ -230,6 +230,72 @@ public sealed class ProductInkCommitTests
     }
 
     [Fact]
+    public async Task LegacyFacade_CommitStrokeAppliesRequestedStyle()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+        var styled = new ProductStrokeInputDto(
+            [new ProductStrokePointDto(10, 10, 0.5f), new ProductStrokePointDto(40, 30, 0.7f)],
+            new ProductStrokeStyleDto(CanvasPenKind.Highlighter, 0xFFFF0000, 12));
+        var invalidStyles = new[]
+        {
+            new ProductStrokeInputDto(
+                [new ProductStrokePointDto(10, 10, 0.5f), new ProductStrokePointDto(40, 30, 0.7f)],
+                new ProductStrokeStyleDto(CanvasPenKind.Eraser, 0xFF000000, 3)),
+            new ProductStrokeInputDto(
+                [new ProductStrokePointDto(10, 10, 0.5f), new ProductStrokePointDto(40, 30, 0.7f)],
+                new ProductStrokeStyleDto(CanvasPenKind.Pen, 0xFF000000, float.NaN)),
+            new ProductStrokeInputDto(
+                [new ProductStrokePointDto(10, 10, 0.5f), new ProductStrokePointDto(40, 30, 0.7f)],
+                new ProductStrokeStyleDto(
+                    CanvasPenKind.Pen,
+                    0xFF000000,
+                    ProductDocumentLimits.MaxStrokeThickness + 1)),
+        };
+
+        foreach (var invalid in invalidStyles)
+        {
+            var rejected = await facade.CommitStrokeAsync(invalid);
+            Assert.False(rejected.Succeeded);
+            Assert.Equal(ProductErrorCode.DocumentInvalid, rejected.ErrorCode);
+        }
+
+        var committed = await facade.CommitStrokeAsync(styled);
+
+        Assert.True(committed.Succeeded);
+        var stroke = Assert.IsType<CanvasStrokeDto>(
+            Assert.Single(Assert.IsType<WorkspaceOperationResultDto>(committed.Value)
+                .Workspace.CurrentCanvas.Objects));
+        Assert.Equal(CanvasPenKind.Highlighter, stroke.Style.PenKind);
+        Assert.Equal(0xFFFF0000u, stroke.Style.ColorArgb);
+        Assert.Equal(12, stroke.Style.Thickness);
+    }
+
+    [Fact]
+    public async Task ClientHome_CommitInkStrokeUsesSelectedPenStyle()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+        var viewModel = new ClientHomeViewModel(facade);
+        await viewModel.RefreshAsync();
+        viewModel.SelectedPenKind = ProductPenKind.Marker;
+        viewModel.SelectedPenColor = viewModel.PenColors[5];
+        viewModel.StrokeThickness = 7;
+
+        await viewModel.CommitInkStrokeAsync(
+        [
+            new ProductInkPoint(10, 10, 0.5f),
+            new ProductInkPoint(40, 30, 0.7f),
+        ]);
+
+        var stroke = Assert.IsType<CanvasStrokeDto>(
+            Assert.Single(Assert.IsType<CanvasSnapshotDto>(viewModel.CurrentCanvas).Objects));
+        Assert.Equal(CanvasPenKind.Marker, stroke.Style.PenKind);
+        Assert.Equal(0xFF1E88E5u, stroke.Style.ColorArgb);
+        Assert.Equal(7, stroke.Style.Thickness);
+    }
+
+    [Fact]
     public async Task ClientHome_DeleteSelectionCommandAppliesAuthoritativeSnapshot()
     {
         await using var runtime = new LegacyBoardRuntime();

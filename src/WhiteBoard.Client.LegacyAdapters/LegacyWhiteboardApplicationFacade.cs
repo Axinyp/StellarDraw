@@ -167,7 +167,8 @@ internal sealed class LegacyWhiteboardApplicationFacade : IWhiteboardApplication
         ProductStrokeInputDto stroke,
         CancellationToken cancellationToken = default)
     {
-        if (!TryMapStrokePoints(stroke, out var points))
+        if (!TryMapStrokePoints(stroke, out var points) ||
+            !TryMapStrokeStyle(stroke.Style, out var style))
         {
             return Task.FromResult(
                 ApplicationResult<WorkspaceOperationResultDto>.Failure(
@@ -175,7 +176,7 @@ internal sealed class LegacyWhiteboardApplicationFacade : IWhiteboardApplication
         }
 
         return ExecuteWorkspaceOperationAsync(
-            token => _runtime.CommitStrokeAsync(points, token),
+            token => _runtime.CommitStrokeAsync(points, style, token),
             "Whiteboard stroke commit failed.",
             cancellationToken);
     }
@@ -332,6 +333,44 @@ internal sealed class LegacyWhiteboardApplicationFacade : IWhiteboardApplication
         }
 
         points = mapped;
+        return true;
+    }
+
+    private static bool TryMapStrokeStyle(
+        ProductStrokeStyleDto? style,
+        out StrokeStyle mapped)
+    {
+        if (style is null)
+        {
+            mapped = new StrokeStyle(PenType.Pen, InkType.Normal, 0xFF000000, 3f);
+            return true;
+        }
+
+        PenType penType;
+        switch (style.PenKind)
+        {
+            case CanvasPenKind.Pen:
+                penType = PenType.Pen;
+                break;
+            case CanvasPenKind.Highlighter:
+                penType = PenType.Highlighter;
+                break;
+            case CanvasPenKind.Marker:
+                penType = PenType.Marker;
+                break;
+            default:
+                mapped = null!;
+                return false;
+        }
+
+        if (!float.IsFinite(style.Thickness) || style.Thickness <= 0 ||
+            style.Thickness > ProductDocumentLimits.MaxStrokeThickness)
+        {
+            mapped = null!;
+            return false;
+        }
+
+        mapped = new StrokeStyle(penType, InkType.Normal, style.ColorArgb, style.Thickness);
         return true;
     }
 

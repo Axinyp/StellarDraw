@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Windows.Media;
 using WhiteBoard.Client.Application.Contracts;
 using WhiteBoard.Client.Application.Document;
 using WhiteBoard.Client.Application.Input;
@@ -68,6 +69,39 @@ public sealed partial class ClientHomeViewModel : ObservableObject
     [ObservableProperty]
     private DocumentViewModel? _document;
 
+    /// <summary>可选笔型。</summary>
+    public IReadOnlyList<PenKindOption> PenKindOptions { get; } =
+    [
+        new(ProductPenKind.Pen, "画笔"),
+        new(ProductPenKind.Highlighter, "荧光笔"),
+        new(ProductPenKind.Marker, "马克笔"),
+    ];
+
+    /// <summary>固定八色板。</summary>
+    public IReadOnlyList<PenColorOption> PenColors { get; } =
+    [
+        new("黑色", Color.FromArgb(0xFF, 0x00, 0x00, 0x00)),
+        new("红色", Color.FromArgb(0xFF, 0xE5, 0x39, 0x35)),
+        new("橙色", Color.FromArgb(0xFF, 0xFB, 0x8C, 0x00)),
+        new("黄色", Color.FromArgb(0xFF, 0xFD, 0xD8, 0x35)),
+        new("绿色", Color.FromArgb(0xFF, 0x43, 0xA0, 0x47)),
+        new("蓝色", Color.FromArgb(0xFF, 0x1E, 0x88, 0xE5)),
+        new("紫色", Color.FromArgb(0xFF, 0x8E, 0x24, 0xAA)),
+        new("棕色", Color.FromArgb(0xFF, 0x6D, 0x4C, 0x41)),
+    ];
+
+    /// <summary>当前笔型，作用于之后提交的新笔迹。</summary>
+    [ObservableProperty]
+    private ProductPenKind _selectedPenKind = ProductPenKind.Pen;
+
+    /// <summary>当前笔色，作用于之后提交的新笔迹。</summary>
+    [ObservableProperty]
+    private PenColorOption _selectedPenColor;
+
+    /// <summary>当前笔宽（文档像素），作用于之后提交的新笔迹。</summary>
+    [ObservableProperty]
+    private double _strokeThickness = 3;
+
     /// <summary>创建产品工作区 ViewModel。</summary>
     internal ClientHomeViewModel(
         IWhiteboardApplicationFacade facade,
@@ -77,6 +111,7 @@ public sealed partial class ClientHomeViewModel : ObservableObject
     {
         _facade = facade ?? throw new ArgumentNullException(nameof(facade));
         _coordinator = coordinator ?? new ProductOperationCoordinator();
+        _selectedPenColor = PenColors[0];
         if (documentStore is not null && filePicker is not null)
         {
             Document = new DocumentViewModel(_facade, documentStore, filePicker, _coordinator);
@@ -155,9 +190,15 @@ public sealed partial class ClientHomeViewModel : ObservableObject
     internal Task CommitInkStrokeAsync(IReadOnlyList<ProductInkPoint> points)
     {
         ArgumentNullException.ThrowIfNull(points);
+        var color = SelectedPenColor.Color;
+        var style = new ProductStrokeStyleDto(
+            ToCanvasPenKind(SelectedPenKind),
+            (uint)((color.A << 24) | (color.R << 16) | (color.G << 8) | color.B),
+            (float)Math.Clamp(StrokeThickness, 1, ProductDocumentLimits.MaxStrokeThickness));
         var stroke = new ProductStrokeInputDto(
             points.Select(static point =>
-                new ProductStrokePointDto(point.X, point.Y, point.Pressure)).ToArray());
+                new ProductStrokePointDto(point.X, point.Y, point.Pressure)).ToArray(),
+            style);
         return RunWorkspaceOperationAsync(token => _facade.CommitStrokeAsync(stroke, token));
     }
 
@@ -374,6 +415,13 @@ public sealed partial class ClientHomeViewModel : ObservableObject
             _isApplyingSnapshot = false;
         }
     }
+
+    private static CanvasPenKind ToCanvasPenKind(ProductPenKind penKind) => penKind switch
+    {
+        ProductPenKind.Highlighter => CanvasPenKind.Highlighter,
+        ProductPenKind.Marker => CanvasPenKind.Marker,
+        _ => CanvasPenKind.Pen,
+    };
 
     private static string GetFailureMessage(ProductErrorCode? errorCode) =>
         errorCode switch

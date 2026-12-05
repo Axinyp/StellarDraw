@@ -15,9 +15,9 @@ namespace WhiteBoard.Client.Controls;
 /// </summary>
 public sealed partial class ProductCanvasPreview : FrameworkElement
 {
-    private const float ProductPenThickness = 3f;
     private const float MinimumSampleDistance = 0.5f;
     private const double MinimumEraseDistance = 4;
+    private const double DefaultInkThickness = 3;
 
     private readonly List<ProductInkPoint> _inProgressPoints = [];
     private ProductInkPoint[]? _pendingStroke;
@@ -36,11 +36,62 @@ public sealed partial class ProductCanvasPreview : FrameworkElement
             typeof(ProductCanvasPreview),
             new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    /// <summary>在途笔迹与提交所使用笔型。</summary>
+    public static readonly DependencyProperty PenKindProperty =
+        DependencyProperty.Register(
+            nameof(PenKind),
+            typeof(ProductPenKind),
+            typeof(ProductCanvasPreview),
+            new FrameworkPropertyMetadata(
+                ProductPenKind.Pen,
+                FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>在途笔迹与提交所使用笔色。</summary>
+    public static readonly DependencyProperty InkColorProperty =
+        DependencyProperty.Register(
+            nameof(InkColor),
+            typeof(Color),
+            typeof(ProductCanvasPreview),
+            new FrameworkPropertyMetadata(
+                Colors.Black,
+                FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>在途笔迹与提交所使用笔宽（文档像素）。</summary>
+    public static readonly DependencyProperty InkThicknessProperty =
+        DependencyProperty.Register(
+            nameof(InkThickness),
+            typeof(double),
+            typeof(ProductCanvasPreview),
+            new FrameworkPropertyMetadata(
+                DefaultInkThickness,
+                FrameworkPropertyMetadataOptions.AffectsRender));
+
     /// <summary>当前待显示的产品画布快照。</summary>
     public object? Snapshot
     {
         get => GetValue(SnapshotProperty);
         set => SetValue(SnapshotProperty, value);
+    }
+
+    /// <summary>在途笔迹的笔型。</summary>
+    public ProductPenKind PenKind
+    {
+        get => (ProductPenKind)GetValue(PenKindProperty);
+        set => SetValue(PenKindProperty, value);
+    }
+
+    /// <summary>在途笔迹的颜色。</summary>
+    public Color InkColor
+    {
+        get => (Color)GetValue(InkColorProperty);
+        set => SetValue(InkColorProperty, value);
+    }
+
+    /// <summary>在途笔迹的笔宽（文档像素）。</summary>
+    public double InkThickness
+    {
+        get => (double)GetValue(InkThicknessProperty);
+        set => SetValue(InkThicknessProperty, value);
     }
 
     /// <summary>
@@ -590,7 +641,7 @@ public sealed partial class ProductCanvasPreview : FrameworkElement
         drawingContext.DrawGeometry(stroke.Style.IsFilled ? CreateBrush(color) : null, pen, geometry);
     }
 
-    private static void DrawInkStroke(
+    private void DrawInkStroke(
         DrawingContext drawingContext,
         IReadOnlyList<ProductInkPoint> points)
     {
@@ -603,10 +654,13 @@ public sealed partial class ProductCanvasPreview : FrameworkElement
         }
         geometry.Freeze();
 
-        drawingContext.DrawGeometry(
-            null,
-            CreateRoundPen(ToColor(0xFF000000), ProductPenThickness),
-            geometry);
+        var color = InkColor;
+        if (PenKind == ProductPenKind.Highlighter)
+            color = Color.FromArgb(120, color.R, color.G, color.B);
+        var thickness = double.IsFinite(InkThickness) && InkThickness > 0
+            ? InkThickness
+            : DefaultInkThickness;
+        drawingContext.DrawGeometry(null, CreateRoundPen(color, thickness), geometry);
     }
 
     private static void RenderShape(DrawingContext drawingContext, CanvasShapeDto shape)

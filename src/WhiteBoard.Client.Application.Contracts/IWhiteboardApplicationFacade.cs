@@ -260,9 +260,17 @@ internal sealed record WorkspaceOperationResultDto(
 
 /// <summary>
 /// 一次完整手写笔迹输入。坐标是当前页的文档坐标，压感已归一化到 0..1。
+/// <see cref="Style"/> 未提供时按画笔、黑色、3 像素提交。
 /// </summary>
 internal sealed record ProductStrokeInputDto(
-    IReadOnlyList<ProductStrokePointDto> Points);
+    IReadOnlyList<ProductStrokePointDto> Points,
+    ProductStrokeStyleDto? Style = null);
+
+/// <summary>笔迹样式；颜色为 ARGB，粗细是文档坐标下的像素宽度。</summary>
+internal sealed record ProductStrokeStyleDto(
+    CanvasPenKind PenKind,
+    uint ColorArgb,
+    float Thickness);
 
 /// <summary>选择对象的目标轴对齐边界，坐标是当前页的文档坐标。</summary>
 internal sealed record ProductObjectBoundsDto(
@@ -335,4 +343,5 @@ internal static class ProductDocumentLimits
     internal const int MaxCanvasTextCharacters = 32 * 1024;
     internal const int MaxCanvasFontFamilyCharacters = 256;
     internal const int MaxCanvasImageBytes = 20 * 1024 * 1024;
+    internal const float MaxStrokeThickness = 64f;
 }
