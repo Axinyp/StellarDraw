@@ -9,6 +9,7 @@
   </Folder>
   <Folder Name="/Tests/Infrastructure/">
     <Project Path="tests/Axinyp.AppFramework.Tests/Axinyp.AppFramework.Tests.csproj" />
+    <Project Path="tests/Axinyp.AppFramework.Wpf.LifecycleProbe/Axinyp.AppFramework.Wpf.LifecycleProbe.csproj" />
     <Project Path="tests/Axinyp.AppFramework.Wpf.Tests/Axinyp.AppFramework.Wpf.Tests.csproj" />
   </Folder>
 </Solution>
