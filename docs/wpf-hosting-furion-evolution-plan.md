@@ -228,7 +228,7 @@ tests/
   "entryType": "Example.Plugin.Plugin",
   "runtime": {
     "kind": "inProcess",
-    "targetFramework": "net10.0-windows",
+    "targetFramework": "net11.0-windows",
     "minimumHostVersion": "1.0.0"
   },
   "dependencies": [],

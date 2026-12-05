@@ -45,8 +45,8 @@
 └──────────────────────────────┬───────────────────────────────────────────┘
 ┌──────────────────────────────▼───────────────────────────────────────────┐
 │ Axinyp.AppFramework.Abstractions（唯一稳定契约层）                         │
-│ net10.0：模块 / 生命周期 / 启动 / 设置 / 本地化 / 插件契约                 │
-│ net10.0-windows：WPF 表示层契约                                           │
+│ net11.0：模块 / 生命周期 / 启动 / 设置 / 本地化 / 插件契约                 │
+│ net11.0-windows：WPF 表示层契约                                           │
 └──────────────────────────────┬───────────────────────────────────────────┘
 ┌──────────────────────────────▼───────────────────────────────────────────┐
 │ 资源装载                                                                  │
@@ -122,11 +122,11 @@
 
 | 层 | 允许引用的类型 | 当前对应内容 | 增加非 WPF Shell 时 |
 | --- | --- | --- | --- |
-| A. 核心层 | BCL 与 `Microsoft.Extensions.*`；禁止任何 UI 框架命名空间 | `Axinyp.AppFramework`（net10.0）、Abstractions 的 net10.0 面、`WhiteBoard.Client.Application.Contracts`、`LegacyAdapters` | 直接复用，不改 |
+| A. 核心层 | BCL 与 `Microsoft.Extensions.*`；禁止任何 UI 框架命名空间 | `Axinyp.AppFramework`（net11.0）、Abstractions 的 net11.0 面、`WhiteBoard.Client.Application.Contracts`、`LegacyAdapters` | 直接复用，不改 |
 | B. UI 中立表示契约 | 禁止 UI 框架类型；只允许 `Type`、`string`、`record`、`Uri`、`Task`、`EventHandler` 等 BCL 类型 | 目前寄居在 `Abstractions/Wpf` 的导航、对话框、UI 贡献与主题契约 | 复用契约，新增 Shell 实现 |
 | C. Shell 适配器 | 允许对应 UI 框架类型 | `Axinyp.AppFramework.Wpf`、Client 视图与控制 | 新增 `Hosting.Avalonia` / `Hosting.Maui` |
 
-包名保持现状：`Axinyp.AppFramework.*` 的 net10.0 目标是 A 层，net10.0-windows 目标才包含 C 层。在第二个 Shell 立项前不拆包，避免无证据的重构；立项时再拆为「核心 Abstractions + Shell 专属 Abstractions」。
+包名保持现状：`Axinyp.AppFramework.*` 的 net11.0 目标是 A 层，net11.0-windows 目标才包含 C 层。在第二个 Shell 立项前不拆包，避免无证据的重构；立项时再拆为「核心 Abstractions + Shell 专属 Abstractions」。
 
 ### 当前契约归类
 
@@ -148,7 +148,7 @@
 
 ### 编写规则
 
-1. A 层禁止出现 `System.Windows`、`Avalonia.*`、`Microsoft.Maui.*` 等 UI 命名空间；Abstractions 已用 `net10.0` 目标的条件编译排除 `Wpf/**`，新增核心代码继续遵守。
+1. A 层禁止出现 `System.Windows`、`Avalonia.*`、`Microsoft.Maui.*` 等 UI 命名空间；Abstractions 已用 `net11.0` 目标的条件编译排除 `Wpf/**`，新增核心代码继续遵守。
 2. C 层之间禁止互相引用；WPF / Avalonia / MAUI 适配器只允许引用 A、B 层。
 3. 插件的 UI 贡献只能是 B 层元数据，由 Shell 决定如何渲染；插件契约中不得出现具体 UI 类型。
 4. 主题描述放在 B 层，`ResourceDictionary` 等应用动作放在 C 层；`IResourceProvider` 属于 A 层。
@@ -190,8 +190,8 @@
 
 `Axinyp.AppFramework.Abstractions` 采用多目标：
 
-- `net10.0`
-- `net10.0-windows`
+- `net11.0`
+- `net11.0-windows`
 
 这样做的原因是：
 
@@ -201,8 +201,8 @@
 
 具体规则：
 
-- `net10.0` 只包含核心抽象；
-- `net10.0-windows` 同时包含核心抽象与 WPF 抽象；
+- `net11.0` 只包含核心抽象；
+- `net11.0-windows` 同时包含核心抽象与 WPF 抽象；
 - WPF 类型不通过核心全局 using 暴露，而是在对应契约文件内局部声明依赖。
 
 ## 各层职责边界

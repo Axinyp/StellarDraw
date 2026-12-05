@@ -12,7 +12,7 @@ Axinyp 包边界消费者 Spike，验证真实 WPF Shell、主题、本地化、
 - `StatusRegionView*`：Shell 状态区域。
 
 ## 依赖与配置
-`net10.0-windows` WinExe，默认 PackageReference `Axinyp.AppFramework`/`.Wpf` 1.0.0；`UseAxinypProjectReferences=true` 可切换源码联调。应用侧本地引用 Compatibility，legacy Contracts/Contracts.Wpf 使用 ProjectReference。可信插件路径由 `--legacy-plugin` 或测试环境变量 `STELLARDRAW_TRUSTED_LEGACY_PLUGIN` 提供。
+`net11.0-windows` WinExe，默认 PackageReference `Axinyp.AppFramework`/`.Wpf` 1.0.0；`UseAxinypProjectReferences=true` 可切换源码联调。应用侧本地引用 Compatibility，legacy Contracts/Contracts.Wpf 使用 ProjectReference。可信插件路径由 `--legacy-plugin` 或测试环境变量 `STELLARDRAW_TRUSTED_LEGACY_PLUGIN` 提供。
 
 ## 测试
 `tests/StellarDraw.Axinyp.Spike.Tests` 覆盖参数边界、消息总线、窗口激活和 shared host 的失败清理/兼容性路径；标记 `LegacyCompatibility` 的测试仅在显式注入可信 DLL 时执行。

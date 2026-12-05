@@ -68,7 +68,7 @@
 | — | 入口程序集加载与模块创建成功 | `StartupPluginDiscoverer` | `Loaded` | 构造句柄时写入初始状态 |
 | `Loaded` | 已被接受且 `Host.StartAsync` 成功返回 | `PluginAwareHost` | `Active` | 只推进被接受的句柄；未接受句柄不得进入 |
 | `Loaded` | 框架启动阶段失败（内部阶段结果为 `Failed`，`FrameworkHostedLifecycleService` 已回滚并上抛） | `PluginAwareHost` | `Faulted` | **先查询内部阶段结果再判定**；结果为 `Failed` 才标记，不吞异常 |
-| `Loaded` | `Host.StartAsync` 抛出但内部阶段结果不是 `Failed`（如其他 `IHostedService` 失败） | `PluginAwareHost` | 不变 | 记录 `HostStartFailure`；`StartupResult` 保持 `Pending`。已核对 .NET 10 `Host.StartAsync`：失败分支只记录并重抛，**不会**进入 `StopAsync`/`StoppedAsync`，也不会停止已启动的托管服务；包装器在该路径退订生命周期订阅，**不伪造 `Stopped`/`Faulted`**，也不得声称已启动服务已被停止；随后 Dispose 走清理路径 |
+| `Loaded` | `Host.StartAsync` 抛出但内部阶段结果不是 `Failed`（如其他 `IHostedService` 失败） | `PluginAwareHost` | 不变 | 记录 `HostStartFailure`；`StartupResult` 保持 `Pending`。已核对 .NET 11 `Host.StartAsync`：失败分支只记录并重抛，**不会**进入 `StopAsync`/`StoppedAsync`，也不会停止已启动的托管服务；包装器在该路径退订生命周期订阅，**不伪造 `Stopped`/`Faulted`**，也不得声称已启动服务已被停止；随后 Dispose 走清理路径 |
 | `Active` | `Host.StopAsync` 进入 | `PluginAwareHost` | `StopRequested` | 与 `FrameworkHostedLifecycleService.StoppingAsync` 并行观察，不重复触发停止 |
 | `StopRequested` | 模块停止流程返回（成功或聚合异常） | `PluginAwareHost` | `Stopped` | 记录 `StoppedOutcome`；先标记再上抛聚合异常 |
 | `Active` | `Host.Dispose` / `DisposeAsync` 未经过 `StopAsync` | `PluginAwareHost` | `Disposed` | 现有路径：Dispose 不调用模块 `Stop`，**不得伪造 `Stopped`** |
@@ -176,7 +176,7 @@
 | `StartupTask` 失败 | 回滚全部已初始化模块（含未执行 `Start` 的模块），保留原始异常 | 被接受句柄 `Faulted`（`StartupResult=Failed(StartupTask, 类型)`），Dispose 后 `Unloaded` |
 | 模块 `Start` 失败 | 回滚全部已初始化模块（含未 `Start` 者），保留原始异常 | 被接受句柄 `Faulted`（`StartupResult=Failed(Start, 类型)`），Dispose 后 `Unloaded` |
 | 回滚过程中 `Stop` 失败 | 只记 warning，继续回滚，保留原始启动异常 | 同 `Initialize` 失败行 |
-| 其他 `IHostedService` 的 `StartAsync` 失败 | 内部阶段结果不是 `Failed`；已核对 .NET 10 源码：Host 失败分支只记录并重抛，不调用 `StopAsync`，已启动同伴服务不会被停止；包装器记录 `HostStartFailure` 并退订生命周期订阅 | 不标记 `Faulted`/`Stopped`，阶段保持 `Loaded`，`StartupResult` 保持 `Pending`，记 `HostStartFailure` |
+| 其他 `IHostedService` 的 `StartAsync` 失败 | 内部阶段结果不是 `Failed`；已核对 .NET 11 源码：Host 失败分支只记录并重抛，不调用 `StopAsync`，已启动同伴服务不会被停止；包装器记录 `HostStartFailure` 并退订生命周期订阅 | 不标记 `Faulted`/`Stopped`，阶段保持 `Loaded`，`StartupResult` 保持 `Pending`，记 `HostStartFailure` |
 | 正常停止中模块 `StopAsync` 失败 | 记录后继续，结束聚合为 `AggregateException` 上抛 | 先 `Stopped(Failed)`，再 `Disposed`、`Unloaded` |
 | 宿主/DI 释放抛异常 | `finally` 中仍释放插件资源；单一清理所有者广播结果 | `Disposed` + `CleanupOutcome=Failed`，原异常上抛 |
 | 插件服务容器构建中途失败 | `ValidateOnBuild` 在宿主构建阶段暴露缺失依赖；已构建容器在宿主存活时逆序释放，根 DI 不先于容器释放；原异常独立上抛，清理也失败时聚合 | `Loaded -> Disposed -> Unloaded` |
@@ -698,7 +698,7 @@ PR1 的幂等单测只验证抽象回调与迁移规则，不能证明真实 ALC
 | 四轮 H2（启动失败退订缺口） | 其他 `IHostedService` 的 `StartAsync` 失败时，框架协调器已完成挂接但不会进入 `StoppedAsync`，订阅残留 | 新增 `LifetimeSubscriptionRegistry` 统一所有权；`PluginAwareHost.MarkStartFailure` 与释放前直接退订；`FrameworkHostedLifecycleService` 挂接失败回滚退订；§2、§4、§6、§8 更新 |
 | 四轮 H3（引用切断） | 保留 builder 时 `ModuleCatalog`/暂存注册仍持有插件模块，仅清空句柄不足以回收 ALC | `ModuleCatalog.ReleaseModules`、`ModuleRegistry` 装配失败清空、`FrameworkHostedLifecycleService.Dispose` 清空模块生命周期列表；新增保留 builder 的弱引用用例（正常释放与 `ConfigureServices` 失败两条） |
 | 四轮 M（测试与转发） | `IKeyedServiceProvider` 未转发导致 `ModuleContext.Services` 按 key 解析抛异常；回滚释放失败覆盖原异常、启动任务顺序、订阅退订均未受测 | `PluginServiceContainer` 实现 `IKeyedServiceProvider`；§8 新增 keyed、顺序、回滚聚合、宿主启动失败退订用例 |
-| 四轮修正（事实核对） | §2/§4/§6 称「Host 内部会自行停止已启动服务」，与 .NET 10 `Host.cs` 不符（失败分支仅记录并重抛） | §2、§4、§6、§11 按源码修正，并补充该路径的退订责任说明 |
+| 四轮修正（事实核对） | §2/§4/§6 称「Host 内部会自行停止已启动服务」，与 .NET 11 `Host.cs` 不符（失败分支仅记录并重抛） | §2、§4、§6、§11 按源码修正，并补充该路径的退订责任说明 |
 | 四轮（待验证项） | 真实 `.deps.json` 部署包「共享程序集优先于目录解析」仍需发布形态验证；手写 deps.json 会原生崩溃，不入单测 | §8 末段说明保持不变，留部署集成用例 |
 | 五轮 H1（UI 线程死锁） | 同步 `Dispose` 在 WPF UI 线程阻塞等待异步释放；插件释放续体若回到 Dispatcher 会死锁 | WPF 协调关机优雅路径改 `await DisposeAsync`；`Application.Exit`/强制退出兜底移入线程池执行；补充挂起型异步释放用例 |
 | 五轮 H2（未启动宿主残留） | 构建成功但从未启动时框架协调器未被创建，模块目录未清空，保留 builder 仍钉住插件模块 | `PluginAwareHost` 清理时直接解析并清空 `IModuleCatalog`；新增未启动即释放的弱引用用例 |

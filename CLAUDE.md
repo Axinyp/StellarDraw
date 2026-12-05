@@ -99,7 +99,7 @@ StellarDraw/
 
 ## 技术栈
 
-- **运行时**：.NET 10, WPF (net10.0-windows)
+- **运行时**：.NET 11, WPF (net11.0-windows)
 - **渲染**：WPF DrawingVisual 分层（committed / wetInk / predicted / selection）
 - **空间索引**：RBush R\*Tree（`WhiteBoard.Core/Domain/SpatialIndex.cs`）
 - **对象变换**：`float[6]` Matrix3x2（行向量约定：x'=x·M11+y·M21+OffsetX）

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
@@ -11,7 +11,5 @@
   <ItemGroup>
     <ProjectReference Include="..\WhiteBoard.Client.Application.Contracts\WhiteBoard.Client.Application.Contracts.csproj" />
     <ProjectReference Include="..\..\legacy\src\WhiteBoard.Core\WhiteBoard.Core.csproj" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 </Project>
