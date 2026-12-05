@@ -18,7 +18,8 @@ internal sealed class FrameworkHostedLifecycleService(
     IServiceProvider services,
     ILogger<FrameworkHostedLifecycleService> logger,
     FrameworkStartupResult startupResult,
-    PluginServiceRegistry pluginServiceRegistry) : IHostedLifecycleService, IDisposable
+    PluginServiceRegistry pluginServiceRegistry,
+    LifetimeSubscriptionRegistry lifetimeSubscriptions) : IHostedLifecycleService, IDisposable
 {
     private static readonly EventId FrameworkStarting = new(1000, nameof(FrameworkStarting));
     private static readonly EventId FrameworkStarted = new(1001, nameof(FrameworkStarted));
@@ -34,7 +35,6 @@ internal sealed class FrameworkHostedLifecycleService(
 
     private readonly List<IAsyncModuleLifecycle> _initialized = [];
     private readonly List<IAsyncModuleLifecycle> _started = [];
-    private readonly List<(IApplicationLifetimeAware Component, EventHandler<ApplicationState> Handler)> _lifetimeSubscriptions = [];
     private bool _lifetimeAwareAttached;
 
     public Task StartingAsync(CancellationToken cancellationToken)
@@ -60,25 +60,43 @@ internal sealed class FrameworkHostedLifecycleService(
 
     public Task StoppedAsync(CancellationToken cancellationToken)
     {
-        lifetime.MoveTo(ApplicationState.Stopped);
-        logger.LogInformation(FrameworkStopped, "模块化宿主已进入 {ApplicationState} 状态。", ApplicationState.Stopped);
-        // 最后一次状态广播已结束：立即退订，解除 lifetime 对插件对象的强引用。
-        DetachLifetimeAwareServices();
+        try
+        {
+            lifetime.MoveTo(ApplicationState.Stopped);
+            logger.LogInformation(FrameworkStopped, "模块化宿主已进入 {ApplicationState} 状态。", ApplicationState.Stopped);
+        }
+        finally
+        {
+            // 停止路径无条件退订：状态广播或日志失败都不得让 lifetime 继续持有插件对象。
+            DetachLifetimeAwareServices();
+        }
         return Task.CompletedTask;
     }
 
-    public void Dispose() => DetachLifetimeAwareServices();
+    public void Dispose()
+    {
+        DetachLifetimeAwareServices();
+        // 未走 Stop 的释放路径不会清空模块列表：终止时一并切断对模块实例的引用。
+        _initialized.Clear();
+        _started.Clear();
+        // 宿主终结路径切断目录对插件模块实例的强引用：调用方保留 builder 时，
+        // builder 的服务描述符仍持有本目录，仅清空句柄不足以让插件 ALC 可回收。
+        (moduleCatalog as ModuleCatalog)?.ReleaseModules();
+    }
 
     private async Task StartFrameworkAsync(CancellationToken cancellationToken)
     {
         ThrowIfModulesWereStagedButNeverMaterialized();
-        AttachLifetimeAwareServices();
-        lifetime.MoveTo(ApplicationState.Starting);
-        logger.LogInformation(FrameworkStarting, "模块化宿主正在进入 {ApplicationState} 状态。", ApplicationState.Starting);
 
         var stage = "Initialize";
         try
         {
+            // 挂接与首次广播同属启动步骤：任一环节失败都必须进入回滚并退订，
+            // 否则部分挂接的 handler 会随 lifetime 存活到插件容器释放之后。
+            AttachLifetimeAwareServices();
+            lifetime.MoveTo(ApplicationState.Starting);
+            logger.LogInformation(FrameworkStarting, "模块化宿主正在进入 {ApplicationState} 状态。", ApplicationState.Starting);
+
             foreach (var registration in moduleCatalog.Modules)
             {
                 if (registration.Module is not IAsyncModuleLifecycle lifecycle) continue;
@@ -159,13 +177,17 @@ internal sealed class FrameworkHostedLifecycleService(
     {
         if (_lifetimeAwareAttached) return;
 
-        foreach (var aware in EnumerateLifetimeAwareServices())
+        try
         {
-            var component = aware;
-            EventHandler<ApplicationState> handler = (_, state) => component.OnStateChanged(state);
-            lifetime.StateChanged += handler;
-            _lifetimeSubscriptions.Add((component, handler));
+            lifetimeSubscriptions.AttachAll(EnumerateLifetimeAwareServices());
         }
+        catch
+        {
+            // 服务工厂中途抛异常时回滚已挂接的订阅，再让启动流程进入失败路径。
+            lifetimeSubscriptions.DetachAll();
+            throw;
+        }
+
         _lifetimeAwareAttached = true;
     }
 
@@ -176,11 +198,7 @@ internal sealed class FrameworkHostedLifecycleService(
     /// </summary>
     internal void DetachLifetimeAwareServices()
     {
-        if (_lifetimeSubscriptions.Count == 0) return;
-
-        foreach (var (_, handler) in _lifetimeSubscriptions)
-            lifetime.StateChanged -= handler;
-        _lifetimeSubscriptions.Clear();
+        lifetimeSubscriptions.DetachAll();
         _lifetimeAwareAttached = false;
     }
 

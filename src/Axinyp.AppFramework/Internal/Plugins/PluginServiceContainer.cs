@@ -70,11 +70,28 @@ internal sealed class PluginModuleContainer : IPluginModuleContainer
             || (serviceType.IsGenericType && serviceType.GetGenericTypeDefinition() == typeof(ILogger<>));
 }
 
-internal sealed class PluginServiceContainer(ServiceProvider provider) : IPluginServiceContainer
+internal sealed class PluginServiceContainer(ServiceProvider provider) : IPluginServiceContainer, IKeyedServiceProvider
 {
     public object? GetService(Type serviceType) => provider.GetService(serviceType);
 
-    public void Dispose() => provider.Dispose();
+    public object? GetKeyedService(Type serviceType, object? serviceKey)
+        => provider.GetKeyedService(serviceType, serviceKey);
+
+    public object GetRequiredKeyedService(Type serviceType, object? serviceKey)
+        => provider.GetRequiredKeyedService(serviceType, serviceKey);
+
+    /// <summary>
+    /// 同步入口转异步释放：与 Generic Host 的 <c>Dispose</c> 语义一致。
+    /// 默认 DI 的同步 <c>Dispose</c> 遇到仅实现 <see cref="IAsyncDisposable"/> 的已解析服务会抛出
+    /// 并中断该容器内剩余释放，而句柄此时已清空容器引用，后续异步路径无法补做。
+    /// <para>
+    /// 线程契约：本入口阻塞当前线程等待异步释放。不得在 WPF UI 线程上同步调用——
+    /// 依赖 <c>Dispatcher</c> 的释放续体需要该线程继续泵消息，会与阻塞等待互相卡死。
+    /// WPF 宿主的停机路径统一使用 <see cref="DisposeAsync"/>，或在线程池上有界等待；
+    /// 本入口只服务非 UI 线程上的同步释放调用。
+    /// </para>
+    /// </summary>
+    public void Dispose() => provider.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
     public ValueTask DisposeAsync() => provider.DisposeAsync();
 }

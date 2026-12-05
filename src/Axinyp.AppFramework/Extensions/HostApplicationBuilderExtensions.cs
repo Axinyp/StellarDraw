@@ -92,13 +92,22 @@ public static class HostApplicationBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.AddModularHosting();
 
+        // 模块回调内重入构建不属于「可重试的装配失败」：内层构建可能先成功，
+        // 外层失败后的清理会释放内层宿主正在使用的插件状态，因此必须在拥有清理责任的 try 之前拒绝。
+        var registry = GetOrCreateModuleRegistry(builder);
+        registry.EnsureNotMaterializing();
+        // 已装配的 builder 再次构建同样不得进入清理区：失败分支会释放首个宿主正在使用的插件状态。
+        registry.EnsureNotMaterialized();
+
         var hasPluginState = StartupPluginStateStore.TryGet(builder, out var pluginState) && pluginState is not null;
         IHost? host = null;
+        ModuleCatalog? moduleCatalog = null;
         try
         {
             var modules = GetOrCreateModuleRegistry(builder)
                 .Materialize(builder.Services, builder.Configuration);
-            builder.Services.Replace(ServiceDescriptor.Singleton<IModuleCatalog>(new ModuleCatalog(modules)));
+            moduleCatalog = new ModuleCatalog(modules);
+            builder.Services.Replace(ServiceDescriptor.Singleton<IModuleCatalog>(moduleCatalog));
             GetOrCreateStagingMarker(builder.Services).Materialized = true;
 
             if (hasPluginState)
@@ -127,6 +136,10 @@ public static class HostApplicationBuilderExtensions
         }
         catch (Exception exception)
         {
+            // 装配已终止：先切断目录对模块实例的引用（宿主可能尚未创建，DI 无法代劳），
+            // 再释放已创建的 Host 与插件资源，最后上抛原始异常。
+            moduleCatalog?.ReleaseModules();
+
             // 装配或 Build 中途失败时，已加载的插件 ALC 不能依赖 GC 兜底：
             // 先释放已创建的 Host（DI 拥有其服务），再确定性卸载插件资源，最后上抛原始异常。
             List<Exception>? cleanupFailures = null;
@@ -135,6 +148,10 @@ public static class HostApplicationBuilderExtensions
 
             if (hasPluginState)
             {
+                // 依赖排序失败发生在目录创建之前，暂存表仍持有插件模块；
+                // 插件句柄已随本次失败释放，必须丢弃暂存记录并禁止复用该 builder。
+                GetOrCreateModuleRegistry(builder).Discard();
+
                 var outcome = cleanupFailures is null ? PluginCleanupOutcome.Success : PluginCleanupOutcome.Failed;
                 try { pluginState!.Dispose(outcome); }
                 catch (Exception cleanup) { (cleanupFailures ??= []).Add(cleanup); }
@@ -147,7 +164,7 @@ public static class HostApplicationBuilderExtensions
         }
     }
 
-    private static ModuleRegistry GetOrCreateModuleRegistry(HostApplicationBuilder builder)
+    internal static ModuleRegistry GetOrCreateModuleRegistry(HostApplicationBuilder builder)
         => ModuleRegistries.GetValue(builder, _ => new ModuleRegistry());
 
     private static ModuleStagingMarker GetOrCreateStagingMarker(IServiceCollection services)

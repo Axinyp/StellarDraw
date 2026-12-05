@@ -1,6 +1,7 @@
 using Axinyp.AppFramework.Abstractions.Startup;
 using Axinyp.AppFramework.Internal;
 using Axinyp.AppFramework.Internal.Plugins;
+using Axinyp.AppFramework.Modules;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -345,6 +346,59 @@ public sealed class PluginRuntimeLifecycleTests : IDisposable
     }
 
     [Fact]
+    public void Dispose_SynchronouslyCompletesAsyncOnlyPluginServiceRelease()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("services-async-only-sync",
+            "register-async-dispose.on", "register-dispose-file.on");
+        var handle = Assert.Single(state.AcceptedHandles);
+        var directory = Path.Combine(_root, "services-async-only-sync");
+
+        var host = builder.BuildModularHost();
+        _ = handle.PluginServices!.GetService(typeof(IAsyncDisposable));
+        _ = handle.PluginServices.GetService(typeof(IDisposable));
+
+        host.Dispose();
+
+        // 同步入口必须与 DisposeAsync 语义一致：异步专用服务释放后，其余服务仍继续释放。
+        var events = ReadEvents(directory);
+        Assert.Contains("async-service-disposed", events);
+        Assert.Contains("plugin-service-disposed", events);
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+    }
+
+    [Fact]
+    public void Dispose_SynchronouslyWaitsForSuspendingAsyncPluginServiceRelease()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("services-async-suspending",
+            "register-delayed-async-dispose.on");
+        var handle = Assert.Single(state.AcceptedHandles);
+        var directory = Path.Combine(_root, "services-async-suspending");
+
+        var host = builder.BuildModularHost();
+        // 未启动时模块 Initialize 不会执行：显式解析，确保容器释放时要处理已创建的异步服务。
+        _ = handle.PluginServices!.GetService(typeof(IAsyncDisposable));
+        host.Dispose();
+        Assert.Contains("delayed-async-service-disposed", ReadEvents(directory));
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+    }
+
+    [Fact]
+    public async Task PluginContainer_ForwardsKeyedResolution()
+    {
+        var (builder, _) = CreateBuilderWithPlugin("keyed", "register-keyed-service.on");
+        var directory = Path.Combine(_root, "keyed");
+
+        var host = builder.BuildModularHost();
+        await host.StartAsync();
+
+        // 模块经 context.Services 显式按 key 解析；包装器未转发 IKeyedServiceProvider 时会写异常类型。
+        Assert.Equal("ok", File.ReadAllText(Path.Combine(directory, "keyed-probe.txt")));
+
+        await host.StopAsync();
+        await ((IAsyncDisposable)host).DisposeAsync();
+    }
+
+    [Fact]
     public async Task DisposeAsync_WaitsForPendingPluginServiceReleaseBeforeRootDisposal()
     {
         var directory = CreateLoadablePluginDirectory("services-async-pending", "sample.services-async-pending");
@@ -461,6 +515,52 @@ public sealed class PluginRuntimeLifecycleTests : IDisposable
         }
 
         Assert.All([first, second, failing], handle =>
+            Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase));
+
+        StartupPluginLoadHandle CreateHandleWithContainer(string id, IPluginModuleContainer container)
+        {
+            var handle = new StartupPluginLoadHandle(
+                new PluginDescriptor($"sample.{id}", "1.0.0", directory, "sample.dll", [], []),
+                new StartupPluginLoadContext(Path.Combine(directory, "sample.dll"), []),
+                [new SampleStartupPluginModule()],
+                new PluginLifecycleStateMachine(id));
+            handle.AttachModuleContainer(container);
+            return handle;
+        }
+    }
+
+    [Fact]
+    public void BuildServiceContainers_ReleaseFailure_KeepsOriginalBuildFailure()
+    {
+        var directory = CreateLoadablePluginDirectory("services-rollback-release", "sample.services-rollback-release");
+        var first = CreateHandleWithContainer("first", new ThrowingReleaseModuleContainer());
+        var failing = CreateHandleWithContainer("failing", new FailingModuleContainer());
+        using var host = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder().Build();
+
+        PluginDescriptor descriptor = new("sample.services-rollback-release", "1.0.0", directory, "sample.dll", [], []);
+        var state = new StartupPluginState();
+        state.Add(new PluginCatalog([descriptor], []), new StartupPluginRuntime([first, failing]), []);
+        var registry = new PluginServiceRegistry();
+
+        try
+        {
+            var exception = Assert.Throws<AggregateException>(
+                () => state.BuildServiceContainers(host.Services, registry));
+
+            Assert.Contains("插件服务容器构建失败后的清理未完成", exception.Message);
+            // 原始构建失败必须保留为首个内部异常；回滚释放失败只作为附加信息，不能顶替原始原因。
+            Assert.Collection(exception.InnerExceptions,
+                inner => Assert.Contains("插件服务容器构建失败（测试注入）", inner.Message),
+                inner => Assert.Contains("插件服务容器释放失败", inner.ToString()));
+            Assert.Null(first.PluginServices);
+            Assert.Null(failing.PluginServices);
+        }
+        finally
+        {
+            state.Dispose();
+        }
+
+        Assert.All([first, failing], handle =>
             Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase));
 
         StartupPluginLoadHandle CreateHandleWithContainer(string id, IPluginModuleContainer container)
@@ -671,6 +771,309 @@ public sealed class PluginRuntimeLifecycleTests : IDisposable
 
         await ((IAsyncDisposable)host).DisposeAsync();
         Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+    }
+
+    [Fact]
+    public async Task OtherHostedServiceFailure_DetachesLifetimeSubscriptions()
+    {
+        var (builder, _) = CreateBuilderWithPlugin("hosted-service-failure-detach", "register-lifetime-aware.on");
+        builder.Services.AddSingleton<IHostedService, FailingHostedService>();
+        var directory = Path.Combine(_root, "hosted-service-failure-detach");
+        var host = builder.BuildModularHost();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.StartAsync());
+        Assert.Equal(["lifetime:Starting"], ReadEvents(directory));
+
+        // 托管服务启动失败不会进入 StoppedAsync：外部保留的 lifetime 不得再回调插件对象。
+        var lifetime = host.Services.GetRequiredService<ApplicationLifetime>();
+        lifetime.MoveTo(ApplicationState.Stopping);
+        lifetime.MoveTo(ApplicationState.Stopped);
+        Assert.Equal(["lifetime:Starting"], ReadEvents(directory));
+
+        await ((IAsyncDisposable)host).DisposeAsync();
+    }
+
+    [Fact]
+    public async Task StartupTasks_RunHostRegistrationsBeforePluginRegistrations()
+    {
+        var (builder, _) = CreateBuilderWithPlugin("startup-order", "register-startup-task.on");
+        var directory = Path.Combine(_root, "startup-order");
+        builder.Services.AddSingleton<IStartupTask>(
+            new FileAppendStartupTask(Path.Combine(directory, "services-events.log"), "host-startup-task"));
+
+        var host = builder.BuildModularHost();
+        await host.StartAsync();
+
+        Assert.Equal(["host-startup-task", "startup-task"], ReadEvents(directory));
+
+        await host.StopAsync();
+        await ((IAsyncDisposable)host).DisposeAsync();
+    }
+
+    [Fact]
+    public async Task DisposedHost_ReleasesPluginModuleReferences_EvenWhenBuilderIsRetained()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("module-release");
+        var handle = Assert.Single(state.AcceptedHandles);
+        var host = builder.BuildModularHost();
+        await host.StartAsync();
+
+        var moduleReference = CaptureFirstModule(handle);
+        var catalog = host.Services.GetRequiredService<IModuleCatalog>();
+        var registry = host.Services.GetRequiredService<PluginServiceRegistry>();
+        await ((IAsyncDisposable)host).DisposeAsync();
+
+        // 框架侧各路引用都必须切断：句柄模块、模块目录、服务注册表。
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+        Assert.Empty(handle.Modules);
+        Assert.Empty(catalog.Modules);
+        Assert.Empty(registry.Containers);
+        AssertCollected(moduleReference);
+        // 调用方保留 builder 与插件状态：目录和暂存注册都不得再钉住插件模块实例。
+        GC.KeepAlive(builder);
+        GC.KeepAlive(state);
+    }
+
+    [Fact]
+    public async Task NeverStartedHost_ReleasesPluginModuleReferences_EvenWhenBuilderIsRetained()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("module-release-unstarted");
+        var handle = Assert.Single(state.AcceptedHandles);
+        var host = builder.BuildModularHost();
+        // 未启动时框架协调器从未被创建：目录清理只能由包装器直接完成。
+        var catalog = host.Services.GetRequiredService<IModuleCatalog>();
+
+        var moduleReference = CaptureFirstModule(handle);
+        await ((IAsyncDisposable)host).DisposeAsync();
+
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+        Assert.Empty(handle.Modules);
+        Assert.Empty(catalog.Modules);
+        AssertCollected(moduleReference);
+        GC.KeepAlive(builder);
+        GC.KeepAlive(state);
+    }
+
+    [Fact]
+    public void ConfigureServicesFailure_ReleasesStagedModuleReferences_EvenWhenBuilderIsRetained()
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+        builder.AddModularHosting();
+        var moduleReference = StageThrowingModule(builder);
+
+        Assert.Throws<InvalidOperationException>(() => builder.BuildModularHost());
+
+        AssertCollected(moduleReference);
+        GC.KeepAlive(builder);
+    }
+
+    [Fact]
+    public void PluginSortFailure_DiscardsStagedPluginsAndRejectsBuilderReuse()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("plugin-sort-failure");
+        var handle = Assert.Single(state.AcceptedHandles);
+        var moduleReference = CaptureFirstModule(handle);
+        builder.AddModule(new SortFailureModule());
+
+        Assert.Throws<MissingModuleDependencyException>(() => builder.BuildModularHost());
+
+        // 排序失败发生在目录创建前：句柄已随构建失败释放，暂存表也必须丢弃模块引用。
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+        Assert.Empty(handle.Modules);
+        AssertCollected(moduleReference);
+        // 失效 builder 不可复用：再次装载插件必须在发现/装载前被拒绝。
+        Assert.Throws<InvalidOperationException>(() => builder.AddStartupPluginsFromDirectory(_root));
+        GC.KeepAlive(builder);
+        GC.KeepAlive(state);
+    }
+
+    [Fact]
+    public void AddStartupPlugins_WhenConfigureFaultsBuilder_RejectsBeforeDiscovery()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("plugin-configure-reentry");
+        builder.AddModule(new SortFailureModule());
+
+        // 配置回调内重入构建：排序失败终结 builder（插件状态已存在，走 Discard 分支）；
+        // 回调返回后必须重新校验，不能再把新插件登记到失效 builder 上。
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            builder.AddStartupPlugins(_ =>
+                Assert.Throws<MissingModuleDependencyException>(() => builder.BuildModularHost())));
+
+        Assert.Contains("重建", exception.Message);
+        GC.KeepAlive(state);
+    }
+
+    [Fact]
+    public void AddStartupPlugins_WhenConfigureCallsPlainBuild_RejectsBeforeDiscovery()
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+
+        // 配置回调内调用普通 Build() 后服务集合已冻结：不能再发现并登记无人负责释放的插件。
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            builder.AddStartupPlugins(_ => GC.KeepAlive(builder.Build())));
+
+        Assert.Contains("冻结", exception.Message);
+        GC.KeepAlive(builder);
+    }
+
+    [Fact]
+    public void AddStartupPlugins_WhenConfigureMaterializesBuilder_RejectsBeforeDiscovery()
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+
+        // 配置回调内成功装配 Host 后，builder 已无法再接收服务注册：
+        // 回调返回时必须拒绝装载插件，否则会留下宿主不拥有的插件句柄。
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            builder.AddStartupPlugins(_ => GC.KeepAlive(builder.BuildModularHost())));
+
+        Assert.Contains("装配", exception.Message);
+        GC.KeepAlive(builder);
+    }
+
+    [Fact]
+    public void AddStartupPlugins_WhenCalledDuringModuleMaterialization_Rejects()
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+
+        // 宿主模块在 ConfigureServices 内重入装载插件：本轮装配快照已固定，
+        // 外层构建已判定没有插件状态，放行会返回不负责释放插件句柄的普通 Host。
+        builder.AddModule(new PluginLoadingConfigureModule(builder));
+
+        var exception = Assert.Throws<InvalidOperationException>(() => builder.BuildModularHost());
+
+        Assert.Contains("装配", exception.Message);
+        GC.KeepAlive(builder);
+    }
+
+    [Fact]
+    public async Task AddStartupPlugins_WhenPluginConstructorBuildsSameBuilder_RejectsWithoutCommittingRuntime()
+    {
+        var directory = CreateLoadablePluginDirectory("ctor-rebuild", "sample.ctor-rebuild");
+        SampleStartupPluginModule.WriteMarker(directory, "reenter-build-on-construct.on");
+
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+        builder.AddModularHosting();
+
+        // 插件构造函数经共享宿主回调重入并构建同一 builder：内层宿主先成功返回，
+        // 外层发现结果因此不能登记到该 builder 上（登记后没有宿主负责释放）。
+        Microsoft.Extensions.Hosting.IHost? leaked = null;
+        AppContext.SetData("Axinyp.Tests.ReenterBuildOnConstruct",
+            (Action)(() => leaked = builder.BuildModularHost()));
+        try
+        {
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => builder.AddStartupPluginsFromDirectory(_root));
+            Assert.Contains("装配", exception.Message);
+        }
+        finally
+        {
+            AppContext.SetData("Axinyp.Tests.ReenterBuildOnConstruct", null);
+        }
+
+        Assert.False(StartupPluginStateStore.TryGet(builder, out _));
+        Assert.NotNull(leaked);
+        await ((IAsyncDisposable)leaked!).DisposeAsync();
+    }
+
+    [Fact]
+    public async Task BuildModularHost_SecondBuildAfterSuccess_RejectsWithoutReleasingFirstHostPlugins()
+    {
+        var (builder, state) = CreateBuilderWithPlugin("second-build");
+        var handle = Assert.Single(state.AcceptedHandles);
+        var host = builder.BuildModularHost();
+
+        // 已装配的 builder 再次构建：清理分支不得释放首个宿主正在使用的插件状态。
+        var exception = Assert.Throws<InvalidOperationException>(() => builder.BuildModularHost());
+        Assert.Contains("装配", exception.Message);
+        Assert.Equal(PluginLifecyclePhase.Loaded, handle.Lifecycle.Phase);
+
+        // 首个宿主仍能启动、解析插件服务并正常释放。
+        await host.StartAsync();
+        Assert.Equal(PluginLifecyclePhase.Active, handle.Lifecycle.Phase);
+        Assert.NotNull(handle.PluginServices);
+        await ((IAsyncDisposable)host).DisposeAsync();
+        Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
+    }
+
+    [Fact]
+    public void BuildModularHost_WhenModuleConfigureRebuildsSameBuilder_RejectsReentry()
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+
+        // 模块回调内再次构建同一 builder：内层可能先返回可用的宿主，
+        // 外层随后失败并在清理分支释放内层正在使用的插件状态，必须在构建入口拒绝。
+        builder.AddModule(new RebuildingConfigureModule(builder));
+
+        var exception = Assert.Throws<InvalidOperationException>(() => builder.BuildModularHost());
+
+        Assert.Contains("构建", exception.Message);
+        GC.KeepAlive(builder);
+    }
+
+    private sealed class RebuildingConfigureModule(Microsoft.Extensions.Hosting.HostApplicationBuilder builder)
+        : IModule
+    {
+        public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+            => GC.KeepAlive(builder.BuildModularHost());
+    }
+
+    private sealed class PluginLoadingConfigureModule(Microsoft.Extensions.Hosting.HostApplicationBuilder builder)
+        : IModule
+    {
+        public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+            => builder.AddStartupPlugins(_ => { });
+    }
+
+    [Fact]
+    public void AddStartupPlugins_WhenCalledDuringDescriptorRead_Rejects()
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+
+        // 读取模块描述也在「装配中」窗口内：这里装载的插件不在本轮快照里，
+        // 外层已判定没有插件状态，放行会返回不负责释放插件句柄的普通 Host。
+        builder.AddModule(new PluginLoadingDescriptorModule(builder));
+
+        var exception = Assert.Throws<InvalidOperationException>(() => builder.BuildModularHost());
+
+        Assert.Contains("装配", exception.Message);
+        GC.KeepAlive(builder);
+    }
+
+    private sealed class PluginLoadingDescriptorModule(Microsoft.Extensions.Hosting.HostApplicationBuilder builder)
+        : IModule, IModuleDescriptorProvider
+    {
+        public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+        {
+        }
+
+        public ModuleDescriptor GetDescriptor()
+        {
+            builder.AddStartupPlugins(_ => { });
+            return new ModuleDescriptor("plugin-loading-descriptor");
+        }
+    }
+
+    private static WeakReference StageThrowingModule(HostApplicationBuilder builder)
+    {
+        var module = new ThrowingConfigureModule();
+        builder.AddModule(module);
+        return new WeakReference(module);
+    }
+
+    // 独立不内联帧：避免 Debug JIT 把临时引用挂到调用方（异步状态机）帧上，干扰回收断言。
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference CaptureFirstModule(StartupPluginLoadHandle handle)
+        => new(handle.Modules[0]);
+
+    private static void AssertCollected(WeakReference reference)
+    {
+        for (var attempt = 0; attempt < 10 && reference.IsAlive; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(reference.IsAlive, "对象在宿主释放后仍被强引用，插件 ALC 无法回收。");
     }
 
     [Fact]
@@ -1131,12 +1534,62 @@ public sealed class PluginRuntimeLifecycleTests : IDisposable
             => new RecordingServiceContainer(order, name);
     }
 
+    private sealed class ThrowingReleaseModuleContainer : IPluginModuleContainer
+    {
+        public IServiceCollection Services { get; } = new ServiceCollection();
+
+        public IPluginServiceContainer Build(IServiceProvider hostServices) => new ThrowingServiceContainer();
+    }
+
     private sealed class FailingModuleContainer : IPluginModuleContainer
     {
         public IServiceCollection Services { get; } = new ServiceCollection();
 
         public IPluginServiceContainer Build(IServiceProvider hostServices)
             => throw new InvalidOperationException("插件服务容器构建失败（测试注入）。");
+    }
+
+    private sealed class FileAppendStartupTask(string path, string line) : IStartupTask
+    {
+        public Task ExecuteAsync(CancellationToken cancellationToken)
+        {
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    File.AppendAllText(path, line + Environment.NewLine);
+                    return Task.CompletedTask;
+                }
+                catch (Exception exception) when (
+                    exception is IOException or UnauthorizedAccessException && attempt < 5)
+                {
+                    Thread.Sleep(10);
+                }
+            }
+        }
+    }
+
+    private sealed class ThrowingConfigureModule : IModule
+    {
+        public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+            => throw new InvalidOperationException("模块 ConfigureServices 失败（测试注入）。");
+    }
+
+    private sealed class SortFailureModule : IModule, IModuleDescriptorProvider
+    {
+        public ModuleDescriptor GetDescriptor()
+            => new("tests.sort-failure", [typeof(UnregisteredDependencyModule)]);
+
+        public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+        {
+        }
+    }
+
+    private sealed class UnregisteredDependencyModule : IModule
+    {
+        public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+        {
+        }
     }
 
     private sealed class RecordingServiceContainer(List<string> order, string name) : IPluginServiceContainer

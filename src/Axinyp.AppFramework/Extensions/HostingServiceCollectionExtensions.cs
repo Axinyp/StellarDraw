@@ -24,6 +24,9 @@ public static class HostingServiceCollectionExtensions
         services.TryAddSingleton<IModuleCatalog>(new ModuleCatalog([]));
         services.TryAddSingleton<FrameworkStartupResult>();
         services.TryAddSingleton(new PluginServiceRegistry());
+        // 订阅注册表登记为具体类型：PluginAwareHost 清理时直接取它退订，
+        // 避免为了找到框架协调器而枚举全部 IHostedService（会触发宿主/用户注册的工厂）。
+        services.TryAddSingleton<LifetimeSubscriptionRegistry>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, FrameworkHostedLifecycleService>());
         return services;
     }

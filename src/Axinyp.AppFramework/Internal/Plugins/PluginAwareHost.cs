@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using Axinyp.AppFramework.Abstractions.Modules;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -84,6 +85,7 @@ internal sealed class PluginAwareHost : IHost, IAsyncDisposable
         try
         {
             DetachLifetimeAwareComponents(current);
+            ReleaseModuleCatalog(current);
             // 插件服务容器由各句柄独占，必须先于根 DI 释放；失败不得阻断后续清理。
             ReleasePluginServices(failures);
 
@@ -123,6 +125,7 @@ internal sealed class PluginAwareHost : IHost, IAsyncDisposable
         try
         {
             DetachLifetimeAwareComponents(current);
+            ReleaseModuleCatalog(current);
             await ReleasePluginServicesAsync(failures).ConfigureAwait(false);
 
             try
@@ -148,6 +151,8 @@ internal sealed class PluginAwareHost : IHost, IAsyncDisposable
     /// <summary>
     /// 在释放插件服务容器之前退订生命周期感知组件，避免 lifetime 保留插件对象的强引用。
     /// 清理不依赖退订结果：解析或退订失败都不得改变清理结论。
+    /// 直接取订阅注册表单例而不是枚举 <see cref="IHostedService"/>：
+    /// 枚举会触发宿主与用户注册的服务工厂，对从未启动的宿主产生不必要副作用。
     /// </summary>
     private static void DetachLifetimeAwareComponents(IHost? host)
     {
@@ -155,15 +160,31 @@ internal sealed class PluginAwareHost : IHost, IAsyncDisposable
 
         try
         {
-            foreach (var service in host.Services.GetServices<IHostedService>())
-            {
-                if (service is FrameworkHostedLifecycleService lifecycle)
-                    lifecycle.DetachLifetimeAwareServices();
-            }
+            host.Services.GetService<LifetimeSubscriptionRegistry>()?.DetachAll();
         }
         catch
         {
             // 退订属 best-effort；容器与 ALC 清理必须继续。
+        }
+    }
+
+    /// <summary>
+    /// 切断模块目录对插件模块的引用。宿主构建成功但从未启动时，`FrameworkHostedLifecycleService`
+    /// 从未被创建（Generic Host 在 `StartAsync` 才实例化托管服务），目录清理不能只寄托于它的 `Dispose`；
+    /// 调用方保留 builder 时，目录仍会经服务描述符持有插件模块，阻止 ALC 回收。
+    /// 直接解析单例实例，不枚举 <see cref="IHostedService"/>。
+    /// </summary>
+    private static void ReleaseModuleCatalog(IHost? host)
+    {
+        if (host is null) return;
+
+        try
+        {
+            (host.Services.GetService<IModuleCatalog>() as ModuleCatalog)?.ReleaseModules();
+        }
+        catch
+        {
+            // 引用切断属 best-effort；容器与 ALC 清理必须继续。
         }
     }
 
@@ -212,6 +233,10 @@ internal sealed class PluginAwareHost : IHost, IAsyncDisposable
 
     private void MarkStartFailure(IHost current, Exception exception)
     {
+        // Generic Host 的 StartAsync 在托管服务启动失败时只记录并重抛，不会进入 StopAsync/StoppedAsync；
+        // 框架协调器可能已完成挂接，必须在这里退订，否则 lifetime 会继续持有插件对象。
+        DetachLifetimeAwareComponents(current);
+
         FrameworkStartupResult? result = null;
         try { result = current.Services.GetService<FrameworkStartupResult>(); }
         catch { /* 归因失败不得覆盖原始启动异常 */ }

@@ -44,10 +44,38 @@ public static class HostApplicationBuilderPluginExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configure);
         builder.AddModularHosting();
+        // 终结性装配失败的 builder 已丢弃暂存模块并释放插件句柄：必须在发现/装载前拒绝，
+        // 否则新插件会登记在一个无法再构建的 builder 上，且没有释放路径。
+        EnsureBuilderAcceptsRegistrations(builder);
 
         var options = new PluginDiscoveryOptions();
         configure(options);
+        // 配置回调可能重入并终结或装配该 builder，发现前必须重新校验，
+        // 避免新运行时写入失效状态或登记到无人负责释放的普通 Host 上。
+        EnsureBuilderAcceptsRegistrations(builder);
         var (catalog, runtime, diagnostics) = StartupPluginDiscoverer.Discover(options);
+        // 发现过程会执行插件构造函数；构造函数经共享宿主回调重入并构建同一 builder 时，
+        // 返回的宿主并不拥有本轮发现的运行时。转移所有权前复查：已失效/已装配的 builder
+        // 不得登记本轮运行时（否则句柄没有宿主负责释放），并立即释放本轮运行时。
+        try
+        {
+            EnsureBuilderAcceptsRegistrations(builder);
+        }
+        catch (Exception exception)
+        {
+            try
+            {
+                runtime.Dispose();
+            }
+            catch (Exception cleanupFailure)
+            {
+                throw new AggregateException(
+                    "插件发现期间 builder 已失效，释放本轮插件运行时失败。", exception, cleanupFailure);
+            }
+
+            throw;
+        }
+
         var state = StartupPluginStateStore.GetOrCreate(builder);
         var acceptedHandles = state.Add(catalog, runtime, diagnostics);
         foreach (var handle in acceptedHandles)
@@ -58,5 +86,16 @@ public static class HostApplicationBuilderPluginExtensions
                 builder.AddModuleWithServiceTarget(module, container.Services);
         }
         return builder;
+    }
+
+    /// <summary>
+    /// 模块注册表失效/已装配，或服务集合已被普通 <c>Build()</c> 冻结时，
+    /// 后续插件句柄没有宿主负责释放，必须在发现前拒绝。
+    /// </summary>
+    private static void EnsureBuilderAcceptsRegistrations(HostApplicationBuilder builder)
+    {
+        HostApplicationBuilderExtensions.GetOrCreateModuleRegistry(builder).EnsureUsable();
+        if (builder.Services.IsReadOnly)
+            throw new InvalidOperationException("宿主服务集合已冻结（已调用 Build），不能再装载插件。");
     }
 }

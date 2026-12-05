@@ -14,6 +14,18 @@ namespace Axinyp.AppFramework.Tests;
 /// </summary>
 public sealed class SampleStartupPluginModule : IModule, IAsyncModuleLifecycle
 {
+    /// <summary>
+    /// 模拟插件构造函数经共享宿主回调重入：测试经 <see cref="AppContext.SetData(string, object?)"/>
+    /// 注入委托（<see cref="Action"/> 属于共享的 CoreLib 类型，可跨 ALC 调用），
+    /// 由插件目录中的标记文件限定只在本用例的插件实例上触发。
+    /// </summary>
+    public SampleStartupPluginModule()
+    {
+        if (File.Exists(Marker("reenter-build-on-construct.on"))
+            && AppContext.GetData("Axinyp.Tests.ReenterBuildOnConstruct") is Action reenter)
+            reenter();
+    }
+
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         if (File.Exists(Marker("fail-configure-services.on")))
@@ -34,6 +46,9 @@ public sealed class SampleStartupPluginModule : IModule, IAsyncModuleLifecycle
         if (File.Exists(Marker("register-async-dispose.on")))
             services.AddSingleton<IAsyncDisposable>(_ => new AsyncDisposeProbe());
 
+        if (File.Exists(Marker("register-delayed-async-dispose.on")))
+            services.AddSingleton<IAsyncDisposable>(_ => new DelayedAsyncDisposeProbe());
+
         if (File.Exists(Marker("register-context-probe.on")))
             services.AddSingleton(_ => new ContextProbe());
 
@@ -48,6 +63,9 @@ public sealed class SampleStartupPluginModule : IModule, IAsyncModuleLifecycle
 
         if (File.Exists(Marker("register-foreign-probe.on")))
             services.AddSingleton<IDisposable>(new PluginForeignProbe());
+
+        if (File.Exists(Marker("register-keyed-service.on")))
+            services.AddKeyedSingleton("probe", new KeyedProbe());
 
         if (File.Exists(Marker("register-missing-dependency.on")))
             services.AddSingleton<MissingDependencyProbe>();
@@ -64,6 +82,8 @@ public sealed class SampleStartupPluginModule : IModule, IAsyncModuleLifecycle
         if (File.Exists(Marker("register-throwing-dispose.on")))
             _ = context.Services.GetService(typeof(IDisposable));
         if (File.Exists(Marker("register-async-dispose.on")))
+            _ = context.Services.GetService(typeof(IAsyncDisposable));
+        if (File.Exists(Marker("register-delayed-async-dispose.on")))
             _ = context.Services.GetService(typeof(IAsyncDisposable));
         if (File.Exists(Marker("register-context-probe.on")))
             ((ContextProbe)context.Services.GetService(typeof(ContextProbe))!).Verify(context.Services);
@@ -86,6 +106,23 @@ public sealed class SampleStartupPluginModule : IModule, IAsyncModuleLifecycle
             // 这里会解析到另一个插件注册的实例；null 才证明容器独立。
             var foreign = context.Services.GetService(typeof(IDisposable));
             File.WriteAllText(Marker("foreign-probe.txt"), foreign is null ? "null" : "visible");
+        }
+        if (File.Exists(Marker("register-keyed-service.on")))
+        {
+            // 模块经 context.Services 显式按 key 解析：包装器未转发 IKeyedServiceProvider 时会抛异常。
+            string result;
+            try
+            {
+                var byKey = context.Services.GetKeyedService<KeyedProbe>("probe");
+                var fromRaw = ((IKeyedServiceProvider)context.Services).GetKeyedService(typeof(KeyedProbe), "probe");
+                var missing = context.Services.GetKeyedService<KeyedProbe>("missing");
+                result = byKey is not null && fromRaw is not null && missing is null ? "ok" : "missing";
+            }
+            catch (Exception exception)
+            {
+                result = exception.GetType().Name;
+            }
+            File.WriteAllText(Marker("keyed-probe.txt"), result);
         }
 
         return Task.CompletedTask;
@@ -166,6 +203,16 @@ public sealed class SampleStartupPluginModule : IModule, IAsyncModuleLifecycle
         }
     }
 
+    private sealed class DelayedAsyncDisposeProbe : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            // 真正挂起的释放：验证同步入口确实等到异步续体完成，而不是把未完成的 ValueTask 当成功。
+            await Task.Delay(50).ConfigureAwait(false);
+            AppendEvent("delayed-async-service-disposed");
+        }
+    }
+
     private sealed class ContextProbe
     {
         public void Verify(IServiceProvider services)
@@ -220,6 +267,8 @@ public sealed class SampleStartupPluginModule : IModule, IAsyncModuleLifecycle
         {
         }
     }
+
+    private sealed class KeyedProbe;
 
     private sealed class MissingPluginDependency;
 
