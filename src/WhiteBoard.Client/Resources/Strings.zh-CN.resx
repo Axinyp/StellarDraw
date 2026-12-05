@@ -6,4 +6,8 @@
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="MainWindow.Title" xml:space="preserve"><value>星绘白板 · 正式客户端</value></data>
   <data name="ClientHome.NavigationReady" xml:space="preserve"><value>Axinyp Region 导航已完成。</value></data>
+  <data name="Close.UnsavedMessage" xml:space="preserve"><value>文档有未保存的更改。选择“保存并关闭”写入当前文件，选择“放弃更改”直接关闭，选择“取消”返回。</value></data>
+  <data name="Close.Save" xml:space="preserve"><value>保存并关闭</value></data>
+  <data name="Close.Discard" xml:space="preserve"><value>放弃更改</value></data>
+  <data name="Close.Cancel" xml:space="preserve"><value>取消</value></data>
 </root>

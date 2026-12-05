@@ -78,6 +78,21 @@ public sealed class MainWindowShellTests
         Assert.Equal("navigation.view-composition-failed", viewModel.ShellDiagnosticCode);
     }
 
+    [Fact]
+    public void Title_ReflectsDocumentNameAndUnsavedState()
+    {
+        var viewModel = new MainWindowViewModel();
+
+        viewModel.UpdateDocumentState("未命名白板", hasUnsavedChanges: false);
+        Assert.Equal("未命名白板 · 星绘白板 · 正式客户端", viewModel.Title);
+
+        viewModel.UpdateDocumentState("board.sdwb", hasUnsavedChanges: true);
+        Assert.Equal("board.sdwb * · 星绘白板 · 正式客户端", viewModel.Title);
+
+        viewModel.UpdateDocumentState(null, hasUnsavedChanges: false);
+        Assert.Equal("星绘白板 · 正式客户端", viewModel.Title);
+    }
+
     private static ServiceCollection CreateServices(bool includeHomeView)
     {
         var services = new ServiceCollection();

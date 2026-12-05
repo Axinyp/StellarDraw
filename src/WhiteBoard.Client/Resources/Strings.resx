@@ -6,4 +6,8 @@
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="MainWindow.Title" xml:space="preserve"><value>StellarDraw · WhiteBoard Client</value></data>
   <data name="ClientHome.NavigationReady" xml:space="preserve"><value>Axinyp Region navigation is ready.</value></data>
+  <data name="Close.UnsavedMessage" xml:space="preserve"><value>The document has unsaved changes. Choose Save and close to write the current file, Discard to close without saving, or Cancel to stay.</value></data>
+  <data name="Close.Save" xml:space="preserve"><value>Save and close</value></data>
+  <data name="Close.Discard" xml:space="preserve"><value>Discard</value></data>
+  <data name="Close.Cancel" xml:space="preserve"><value>Cancel</value></data>
 </root>

@@ -1,3 +1,4 @@
+using Axinyp.AppFramework.Abstractions.Localization;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace WhiteBoard.Client.ViewModels;
@@ -8,6 +9,16 @@ namespace WhiteBoard.Client.ViewModels;
 /// </summary>
 public partial class MainWindowViewModel : ObservableObject
 {
+    private readonly string _baseTitle;
+
+    /// <summary>创建主窗口状态；本地化服务缺失时回退到内置标题。</summary>
+    /// <param name="localization">用于解析窗口标题的本地化服务。</param>
+    public MainWindowViewModel(ILocalizationService? localization = null)
+    {
+        _baseTitle = localization?.GetString("MainWindow.Title") ?? "星绘白板 · 正式客户端";
+        _title = _baseTitle;
+    }
+
     [ObservableProperty]
     private string _title = "StellarDraw · 正式白板工作区";
 
@@ -22,6 +33,22 @@ public partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     private string? _shellDiagnosticCode;
+
+    /// <summary>
+    /// 按当前文档名与未保存状态刷新窗口标题。
+    /// </summary>
+    /// <param name="displayName">当前文档显示名；为空时只显示产品标题。</param>
+    /// <param name="hasUnsavedChanges">文档是否存在未保存更改。</param>
+    public void UpdateDocumentState(string? displayName, bool hasUnsavedChanges)
+    {
+        if (string.IsNullOrWhiteSpace(displayName))
+        {
+            Title = _baseTitle;
+            return;
+        }
+
+        Title = $"{displayName}{(hasUnsavedChanges ? " *" : string.Empty)} · {_baseTitle}";
+    }
 
     /// <summary>
     /// 更新 Shell 的普通状态，不改变已记录的导航失败信息。

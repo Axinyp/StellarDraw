@@ -29,6 +29,7 @@ public partial class ClientHomeView : UserControl
 
         _workspaceRequested = true;
         await viewModel.RefreshAsync();
+        Focus();
     }
 
     private async Task CommitInkStrokeAsync(IReadOnlyList<ProductInkPoint> points)

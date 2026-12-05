@@ -22,7 +22,9 @@ public partial class MainWindow : Window
     private readonly TaskCompletionSource<bool> _initialNavigation =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private IDisposable? _mainRegionRegistration;
+    private DocumentViewModel? _document;
     private bool _initialized;
+    private bool _closeConfirmed;
 
     /// <summary>
     /// 由 Axinyp 窗口管理器通过当前窗口作用域创建 Shell。
@@ -69,6 +71,8 @@ public partial class MainWindow : Window
             if (result.Succeeded)
             {
                 _viewModel.ReportShellReady("Axinyp Shell 与 Region 导航已启动。");
+                if (!TryAttachDocumentState())
+                    MainRegionHost.LayoutUpdated += OnMainRegionLayoutUpdated;
                 _initialNavigation.TrySetResult(true);
                 return;
             }
@@ -92,10 +96,112 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        MainRegionHost.LayoutUpdated -= OnMainRegionLayoutUpdated;
+        if (_document is not null)
+        {
+            _document.PropertyChanged -= OnDocumentPropertyChanged;
+            _document = null;
+        }
+
         _mainRegionRegistration?.Dispose();
         _mainRegionRegistration = null;
         _initialNavigation.TrySetResult(false);
     }
+
+    /// <inheritdoc />
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (_closeConfirmed || _document is not { HasUnsavedChanges: true })
+        {
+            base.OnClosing(e);
+            return;
+        }
+
+        // 模态对话框在部分远程桌面/安全管控环境不可见地阻塞，这里用窗口内确认层替代。
+        e.Cancel = true;
+        CloseConfirmOverlay.Visibility = Visibility.Visible;
+        CloseSaveButton.Focus();
+    }
+
+    private async void OnCloseSaveClick(object sender, RoutedEventArgs e)
+    {
+        if (_document is not { } document)
+        {
+            CloseConfirmOverlay.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        CloseSaveButton.IsEnabled = false;
+        try
+        {
+            await document.SaveCommand.ExecuteAsync(null);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "关闭前保存文档失败。");
+            _viewModel.ReportShellStatus("关闭前保存失败，窗口保持打开。");
+            return;
+        }
+        finally
+        {
+            CloseSaveButton.IsEnabled = true;
+        }
+
+        if (document.HasUnsavedChanges)
+        {
+            _viewModel.ReportShellStatus("文档仍有未保存更改，窗口保持打开。");
+            return;
+        }
+
+        CloseAfterConfirmation();
+    }
+
+    private void OnCloseDiscardClick(object sender, RoutedEventArgs e) => CloseAfterConfirmation();
+
+    private void OnCloseCancelClick(object sender, RoutedEventArgs e) =>
+        CloseConfirmOverlay.Visibility = Visibility.Collapsed;
+
+    private void CloseAfterConfirmation()
+    {
+        CloseConfirmOverlay.Visibility = Visibility.Collapsed;
+        _closeConfirmed = true;
+        Close();
+    }
+
+    private void OnMainRegionLayoutUpdated(object? sender, EventArgs e)
+    {
+        if (TryAttachDocumentState())
+            MainRegionHost.LayoutUpdated -= OnMainRegionLayoutUpdated;
+    }
+
+    private bool TryAttachDocumentState()
+    {
+        if (_document is not null)
+            return true;
+
+        if (MainRegionHost.Content is not FrameworkElement view ||
+            view.DataContext is not ClientHomeViewModel { Document: { } document })
+        {
+            return false;
+        }
+
+        _document = document;
+        _document.PropertyChanged += OnDocumentPropertyChanged;
+        UpdateWindowTitle();
+        return true;
+    }
+
+    private void OnDocumentPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(DocumentViewModel.DisplayName)
+            or nameof(DocumentViewModel.HasUnsavedChanges))
+        {
+            UpdateWindowTitle();
+        }
+    }
+
+    private void UpdateWindowTitle() =>
+        _viewModel.UpdateDocumentState(_document?.DisplayName, _document?.HasUnsavedChanges ?? false);
 
     /// <summary>
     /// 更新已脱敏的 Shell 状态。

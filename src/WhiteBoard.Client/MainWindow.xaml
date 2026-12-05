@@ -5,50 +5,96 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:loc="clr-namespace:Axinyp.AppFramework.Wpf.Localization;assembly=Axinyp.AppFramework.Wpf"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    Title="{loc:Loc MainWindow.Title}"
+    Title="{Binding Title}"
     Width="1280"
     Height="800"
     mc:Ignorable="d">
-    <DockPanel Background="{DynamicResource App.BackgroundBrush}">
-        <Border DockPanel.Dock="Top"
-                Margin="12,12,12,8"
-                Padding="12"
-                Background="#14000000"
-                BorderBrush="#22000000"
-                BorderThickness="1"
-                CornerRadius="8">
-            <StackPanel>
-                <TextBlock FontSize="20"
-                           FontWeight="SemiBold"
-                           Foreground="{DynamicResource App.ForegroundBrush}"
-                           Text="{loc:Loc MainWindow.Title}" />
-                <TextBlock Margin="0,6,0,0"
-                           Foreground="{DynamicResource App.ForegroundBrush}"
-                           Opacity="0.82"
-                           Text="{Binding ShellMessage}" />
-                <TextBlock Margin="0,4,0,0"
-                           Foreground="#FFB3261E"
-                           Text="{Binding ShellDiagnosticCode}">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding HasShellError}" Value="True">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
-            </StackPanel>
-        </Border>
+    <Grid Background="{DynamicResource App.BackgroundBrush}">
+        <DockPanel>
+            <Border DockPanel.Dock="Top"
+                    Margin="12,12,12,8"
+                    Padding="12"
+                    Background="#14000000"
+                    BorderBrush="#22000000"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                <StackPanel>
+                    <TextBlock FontSize="20"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource App.ForegroundBrush}"
+                               Text="{loc:Loc MainWindow.Title}" />
+                    <TextBlock Margin="0,6,0,0"
+                               Foreground="{DynamicResource App.ForegroundBrush}"
+                               Opacity="0.82"
+                               Text="{Binding ShellMessage}" />
+                    <TextBlock Margin="0,4,0,0"
+                               Foreground="#FFB3261E"
+                               Text="{Binding ShellDiagnosticCode}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasShellError}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+            </Border>
 
-        <Border Margin="12,0,12,12"
-                Background="White"
-                BorderBrush="#22000000"
-                BorderThickness="1"
-                CornerRadius="8">
-            <ContentControl x:Name="MainRegionHost" />
+            <Border Margin="12,0,12,12"
+                    Background="White"
+                    BorderBrush="#22000000"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                <ContentControl x:Name="MainRegionHost" />
+            </Border>
+        </DockPanel>
+
+        <Border x:Name="CloseConfirmOverlay"
+                Background="#66000000"
+                Visibility="Collapsed">
+            <Border MaxWidth="520"
+                    Padding="24"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="White"
+                    BorderBrush="#22000000"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                <StackPanel>
+                    <TextBlock FontSize="16"
+                               FontWeight="SemiBold"
+                               Foreground="#FF1F1F1F"
+                               Text="{loc:Loc Close.UnsavedMessage}"
+                               TextWrapping="Wrap" />
+                    <StackPanel Margin="0,20,0,0"
+                                HorizontalAlignment="Right"
+                                Orientation="Horizontal">
+                        <Button x:Name="CloseSaveButton"
+                                MinWidth="104"
+                                Margin="0,0,8,0"
+                                Padding="14,6"
+                                Click="OnCloseSaveClick"
+                                Content="{loc:Loc Close.Save}"
+                                IsDefault="True" />
+                        <Button x:Name="CloseDiscardButton"
+                                MinWidth="104"
+                                Margin="0,0,8,0"
+                                Padding="14,6"
+                                Click="OnCloseDiscardClick"
+                                Content="{loc:Loc Close.Discard}" />
+                        <Button x:Name="CloseCancelButton"
+                                MinWidth="104"
+                                Padding="14,6"
+                                Click="OnCloseCancelClick"
+                                Content="{loc:Loc Close.Cancel}"
+                                IsCancel="True" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </Border>
-    </DockPanel>
+    </Grid>
 </Window>

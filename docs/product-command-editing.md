@@ -130,3 +130,13 @@ internal sealed record ProductStrokePointDto(float X, float Y, float Pressure);
 4. **接线**：`ClientHomeView` 把 `EraseCommitter` 指向 `ClientHomeViewModel.EraseAtAsync`，与笔迹共用同一协调器 FIFO。
 5. **测试**：`ProductInkCommitTests` 增加命中删除 + 撤销恢复、未命中 `ContentChanged=false`、非有限坐标 `DocumentInvalid` 不落库、VM 应用权威快照。
 6. 已知语义：擦除未命中不产生历史、不改变 `ContentStamp`；一次擦除命中多个对象时每个对象一条撤销记录。
+
+## 快捷键与关闭保护切片（2026-12-05）
+
+不新增工具栏，只补齐桌面客户端基本交互：
+
+1. **快捷键**：`ClientHomeView` 声明 `InputBindings`（Ctrl+Z 撤销、Ctrl+Y 重做、Ctrl+N 新建、Ctrl+O 打开、Ctrl+S 保存）；视图加载后 `Focus()` 使绑定生效，按钮 ToolTip 标注快捷键。
+2. **标题**：`MainWindowViewModel.Title` 由文档显示名与脏标记派生（`名称 * · 星绘白板 · 正式客户端`），无文档时回退基础标题；`MainWindow` 在 Region 内容就绪后挂接 `DocumentViewModel.PropertyChanged` 刷新标题。
+3. **关闭保护**：文档有未保存更改时 `OnClosing` 取消关闭，显示窗口内确认层（保存并关闭 / 放弃更改 / 取消）；选择保存后文档仍为脏则保持打开。不使用系统 MessageBox——远程桌面/安全管控环境下模态框会不可见地阻塞。
+4. **本地化**：`Close.UnsavedMessage`、`Close.Save`、`Close.Discard`、`Close.Cancel` 入中英 resx，确认层通过 `{loc:Loc}` 绑定。
+5. **测试**：`MainWindowShellTests.Title_ReflectsDocumentNameAndUnsavedState`；快捷键与关闭确认层的真实交互验证待统一回归时补。
