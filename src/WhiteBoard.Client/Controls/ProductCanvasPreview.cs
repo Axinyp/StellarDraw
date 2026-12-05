@@ -17,12 +17,16 @@ public sealed class ProductCanvasPreview : FrameworkElement
 {
     private const float ProductPenThickness = 3f;
     private const float MinimumSampleDistance = 0.5f;
+    private const double MinimumEraseDistance = 4;
 
     private readonly List<ProductInkPoint> _inProgressPoints = [];
     private ProductInkPoint[]? _pendingStroke;
     private ProductInkPoint? _lastSample;
+    private Point? _lastEraseSample;
     private bool _isInkCapturing;
     private bool _isCommitting;
+    private bool _isErasing;
+    private bool _isEraseCommitting;
 
     /// <summary>当前待显示的 <see cref="CanvasSnapshotDto"/>；其他值安全呈现为空画布。</summary>
     public static readonly DependencyProperty SnapshotProperty =
@@ -44,6 +48,12 @@ public sealed class ProductCanvasPreview : FrameworkElement
     /// 提交结束后控件清除在途预览，失败反馈由提交方负责。
     /// </summary>
     public Func<IReadOnlyList<ProductInkPoint>, Task>? StrokeCommitter { get; set; }
+
+    /// <summary>
+    /// 擦除文档坐标附近的对象；为空表示不支持擦除。
+    /// 每次采样独立提交，命中多个对象时撤销粒度按对象计。
+    /// </summary>
+    public Func<float, float, Task>? EraseCommitter { get; set; }
 
     /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize) => new(480, 270);
@@ -159,6 +169,19 @@ public sealed class ProductCanvasPreview : FrameworkElement
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (_isErasing)
+        {
+            if (e.RightButton == MouseButtonState.Pressed &&
+                TryConvertToDocumentPoint(
+                    RenderSize, Snapshot as CanvasSnapshotDto, e.GetPosition(this), out var erasePoint))
+            {
+                RequestErase(erasePoint);
+            }
+
+            e.Handled = true;
+            return;
+        }
+
         if (!_isInkCapturing || e.LeftButton != MouseButtonState.Pressed)
             return;
 
@@ -185,6 +208,42 @@ public sealed class ProductCanvasPreview : FrameworkElement
         }
 
         CompleteStroke();
+        ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    /// <inheritdoc />
+    protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseRightButtonDown(e);
+        if (EraseCommitter is null || _isErasing || _isEraseCommitting ||
+            _isInkCapturing || _isCommitting)
+        {
+            return;
+        }
+
+        if (!TryConvertToDocumentPoint(
+                RenderSize, Snapshot as CanvasSnapshotDto, e.GetPosition(this), out var point))
+        {
+            return;
+        }
+
+        CaptureMouse();
+        _isErasing = true;
+        _lastEraseSample = null;
+        RequestErase(point);
+        e.Handled = true;
+    }
+
+    /// <inheritdoc />
+    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseRightButtonUp(e);
+        if (!_isErasing)
+            return;
+
+        _isErasing = false;
+        _lastEraseSample = null;
         ReleaseMouseCapture();
         e.Handled = true;
     }
@@ -243,6 +302,11 @@ public sealed class ProductCanvasPreview : FrameworkElement
         base.OnLostMouseCapture(e);
         if (_isInkCapturing)
             CompleteStroke();
+        if (_isErasing)
+        {
+            _isErasing = false;
+            _lastEraseSample = null;
+        }
     }
 
     /// <inheritdoc />
@@ -254,7 +318,43 @@ public sealed class ProductCanvasPreview : FrameworkElement
     }
 
     private bool CanBeginStroke() =>
-        StrokeCommitter is not null && !_isInkCapturing && !_isCommitting;
+        StrokeCommitter is not null && !_isInkCapturing && !_isCommitting && !_isErasing;
+
+    private void RequestErase(Point documentPoint)
+    {
+        var committer = EraseCommitter;
+        if (committer is null || _isEraseCommitting)
+            return;
+        if (_lastEraseSample is { } last && GetDistance(last, documentPoint) < MinimumEraseDistance)
+            return;
+
+        _lastEraseSample = documentPoint;
+        _ = EraseAsync(committer, (float)documentPoint.X, (float)documentPoint.Y);
+    }
+
+    private async Task EraseAsync(Func<float, float, Task> committer, float x, float y)
+    {
+        _isEraseCommitting = true;
+        try
+        {
+            await committer(x, y);
+        }
+        catch (Exception)
+        {
+            // 失败由提交方通过工作区状态文案反馈；控件不额外弹窗。
+        }
+        finally
+        {
+            _isEraseCommitting = false;
+        }
+    }
+
+    private static double GetDistance(Point first, Point second)
+    {
+        var dx = first.X - second.X;
+        var dy = first.Y - second.Y;
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
 
     private void BeginStroke(Point documentPoint, float pressure)
     {

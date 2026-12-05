@@ -328,6 +328,11 @@ public sealed class DocumentPersistenceTests
             ProductStrokeInputDto stroke,
             CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "stroke-stamp");
 
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> EraseAtAsync(
+            float x,
+            float y,
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "erase-stamp");
+
         private static Task<ApplicationResult<WorkspaceOperationResultDto>> CompleteOperationAsync(
             bool changed,
             string stamp) =>

@@ -19,6 +19,7 @@ public partial class ClientHomeView : UserControl
     {
         InitializeComponent();
         CanvasPreview.StrokeCommitter = CommitInkStrokeAsync;
+        CanvasPreview.EraseCommitter = EraseAtAsync;
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -34,5 +35,11 @@ public partial class ClientHomeView : UserControl
     {
         if (DataContext is ClientHomeViewModel viewModel)
             await viewModel.CommitInkStrokeAsync(points);
+    }
+
+    private async Task EraseAtAsync(float x, float y)
+    {
+        if (DataContext is ClientHomeViewModel viewModel)
+            await viewModel.EraseAtAsync(x, y);
     }
 }

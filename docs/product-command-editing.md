@@ -46,7 +46,7 @@ P6 命令沿用现有管道：`ViewModel → IProductOperationCoordinator → IW
 
 - 选择、拖拽、变换、图片/文本/形状插入；
 - 笔型工具栏（颜色、粗细、荧光笔切换）；
-- 橡皮擦（见决策点 D1，默认不进本期）；
+- 橡皮擦（本切片不做，已由后续「橡皮擦切片」补上）；
 - 逐点实时压力曲线重采样、笔迹预测、惯性平滑；
 - 协作、AI、MCP、plugin View，以及任何 legacy 编辑 UI（`InkSurface`）复用；
 - 对 legacy `WhiteboardSession` 的任何修改。
@@ -105,7 +105,7 @@ internal sealed record ProductStrokePointDto(float X, float Y, float Pressure);
 
 ## 待确认决策点
 
-- **D1 橡皮擦（已确认）**：本期不纳入；下一刀再引入命中测试与撤销粒度。
+- **D1 橡皮擦（已确认）**：首个切片不纳入；已作为独立小切片落地，见下文「橡皮擦切片」。
 - **D2 笔型（已确认）**：固定黑色圆笔 3px，常量在 `LegacyBoardRuntime`；工具栏留到后续切片。
 - **D3 撤销粒度（默认采纳）**：每笔一条历史（legacy 原生），不做笔迹合并。
 - **D4 输入设备（默认采纳）**：鼠标 + 触控笔；触摸按鼠标路径处理，不做掌拒/惯性。
@@ -118,4 +118,15 @@ internal sealed record ProductStrokePointDto(float X, float Y, float Pressure);
 - 输入：`ProductCanvasPreview` 增加鼠标/触控笔采集、0.5 文档像素抽稀、在途笔画本地绘制、pen-up 整笔提交；提交期间拒绝新手势。
 - 接线：`ClientHomeView` code-behind 把 `StrokeCommitter` 指向 `ClientHomeViewModel.CommitInkStrokeAsync`。
 - 测试：`tests/WhiteBoard.Client.Tests/ProductInkCommitTests.cs`（权威快照、stamp 变化、撤销/重做恢复、无效输入不落库、坐标换算），套件 45 项全绿。
-- 未做：真实鼠标/笔交互的人工画布验证（见验收标准第 1 条需人工确认）；橡皮擦、选择、变换、图片/文本插入。
+- 未做：真实鼠标/笔交互的人工画布验证（见验收标准第 1 条需人工确认）；选择、变换、图片/文本插入。
+
+## 橡皮擦切片（2026-12-05）
+
+在笔迹切片之上补一条最小擦除通路，仍不新增工具栏。
+
+1. **facade 新命令**：`EraseAtAsync(float x, float y, CancellationToken)`，坐标非有限值时返回 `DocumentInvalid`。
+2. **runtime**：`LegacyBoardRuntime.EraseAtAsync` 在 `_lifecycleGate` 内调用 `WhiteboardSession.EraseAtAsync`（legacy 8 文档像素容差、命中即删、按对象入撤销历史），`ContentChanged` 取 legacy `Changed`。
+3. **输入**：`ProductCanvasPreview` 增加右键拖动擦除——`EraseCommitter` 为空时不响应；采样 4 文档像素抽稀；单次擦除提交在途时丢弃后续采样（不做队列）；右键释放或丢失捕获即结束。
+4. **接线**：`ClientHomeView` 把 `EraseCommitter` 指向 `ClientHomeViewModel.EraseAtAsync`，与笔迹共用同一协调器 FIFO。
+5. **测试**：`ProductInkCommitTests` 增加命中删除 + 撤销恢复、未命中 `ContentChanged=false`、非有限坐标 `DocumentInvalid` 不落库、VM 应用权威快照。
+6. 已知语义：擦除未命中不产生历史、不改变 `ContentStamp`；一次擦除命中多个对象时每个对象一条撤销记录。

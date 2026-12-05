@@ -146,6 +146,13 @@ public sealed class MainWindowShellTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(ApplicationResult<WorkspaceOperationResultDto>.Failure(
                 ProductErrorCode.RuntimeUnavailable));
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> EraseAtAsync(
+            float x,
+            float y,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                ProductErrorCode.RuntimeUnavailable));
     }
 
     private static async Task WaitForInitializationAsync(MainWindowViewModel viewModel)

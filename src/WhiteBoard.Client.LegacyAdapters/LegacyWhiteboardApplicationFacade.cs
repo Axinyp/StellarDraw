@@ -180,6 +180,24 @@ internal sealed class LegacyWhiteboardApplicationFacade : IWhiteboardApplication
             cancellationToken);
     }
 
+    public Task<ApplicationResult<WorkspaceOperationResultDto>> EraseAtAsync(
+        float x,
+        float y,
+        CancellationToken cancellationToken = default)
+    {
+        if (!float.IsFinite(x) || !float.IsFinite(y))
+        {
+            return Task.FromResult(
+                ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                    ProductErrorCode.DocumentInvalid));
+        }
+
+        return ExecuteWorkspaceOperationAsync(
+            token => _runtime.EraseAtAsync(x, y, token),
+            "Whiteboard erase failed.",
+            cancellationToken);
+    }
+
     private static bool TryMapStrokePoints(
         ProductStrokeInputDto stroke,
         out PressurePoint[] points)

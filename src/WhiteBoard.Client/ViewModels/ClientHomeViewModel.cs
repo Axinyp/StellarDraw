@@ -161,6 +161,10 @@ public sealed partial class ClientHomeViewModel : ObservableObject
         return RunWorkspaceOperationAsync(token => _facade.CommitStrokeAsync(stroke, token));
     }
 
+    /// <summary>擦除文档坐标处的对象；快照与脏标记由权威工作区结果驱动。</summary>
+    internal Task EraseAtAsync(float x, float y) =>
+        RunWorkspaceOperationAsync(token => _facade.EraseAtAsync(x, y, token));
+
     partial void OnSelectedPageIdChanged(string? value)
     {
         if (_isApplyingSnapshot && !string.IsNullOrWhiteSpace(value))

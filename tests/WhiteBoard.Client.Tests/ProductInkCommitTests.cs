@@ -106,6 +106,96 @@ public sealed class ProductInkCommitTests
     }
 
     [Fact]
+    public async Task LegacyFacade_EraseAtRemovesHitObjectAndUndoRestores()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+        var committed = await facade.CommitStrokeAsync(CreateStroke());
+        var strokeStamp = Assert.IsType<WorkspaceOperationResultDto>(committed.Value).ContentStamp;
+
+        var erased = await facade.EraseAtAsync(40, 30);
+        var undone = await facade.UndoAsync();
+
+        Assert.True(erased.Succeeded);
+        var erasedResult = Assert.IsType<WorkspaceOperationResultDto>(erased.Value);
+        Assert.True(erasedResult.ContentChanged);
+        Assert.Empty(erasedResult.Workspace.CurrentCanvas.Objects);
+        Assert.NotEqual(strokeStamp, erasedResult.ContentStamp);
+        Assert.True(erasedResult.Workspace.History.CanUndo);
+
+        var undoneResult = Assert.IsType<WorkspaceOperationResultDto>(undone.Value);
+        Assert.True(undoneResult.ContentChanged);
+        Assert.IsType<CanvasStrokeDto>(Assert.Single(undoneResult.Workspace.CurrentCanvas.Objects));
+        Assert.Equal(strokeStamp, undoneResult.ContentStamp);
+    }
+
+    [Fact]
+    public async Task LegacyFacade_EraseAtMissKeepsContentUnchanged()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+        var committed = await facade.CommitStrokeAsync(CreateStroke());
+        var strokeStamp = Assert.IsType<WorkspaceOperationResultDto>(committed.Value).ContentStamp;
+
+        var erased = await facade.EraseAtAsync(400, 300);
+
+        Assert.True(erased.Succeeded);
+        var result = Assert.IsType<WorkspaceOperationResultDto>(erased.Value);
+        Assert.False(result.ContentChanged);
+        Assert.IsType<CanvasStrokeDto>(Assert.Single(result.Workspace.CurrentCanvas.Objects));
+        Assert.Equal(strokeStamp, result.ContentStamp);
+    }
+
+    [Fact]
+    public async Task LegacyFacade_EraseAtRejectsNonFiniteCoordinatesWithoutMutation()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+        var committed = await facade.CommitStrokeAsync(CreateStroke());
+        var strokeStamp = Assert.IsType<WorkspaceOperationResultDto>(committed.Value).ContentStamp;
+
+        var invalidResults = new[]
+        {
+            await facade.EraseAtAsync(float.NaN, 0),
+            await facade.EraseAtAsync(0, float.PositiveInfinity),
+        };
+
+        foreach (var invalid in invalidResults)
+        {
+            Assert.False(invalid.Succeeded);
+            Assert.Equal(ProductErrorCode.DocumentInvalid, invalid.ErrorCode);
+            Assert.Null(invalid.Value);
+        }
+
+        var finalStamp = await facade.CaptureContentStampAsync();
+        Assert.Equal(strokeStamp, finalStamp.Value);
+    }
+
+    [Fact]
+    public async Task ClientHome_EraseAtAppliesAuthoritativeSnapshot()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+        var viewModel = new ClientHomeViewModel(facade);
+        await viewModel.RefreshAsync();
+
+        await viewModel.CommitInkStrokeAsync(
+        [
+            new ProductInkPoint(10, 10, 0.5f),
+            new ProductInkPoint(40, 30, 0.7f),
+            new ProductInkPoint(80, 60, 0.9f),
+        ]);
+        var strokeRevision = viewModel.Revision;
+
+        await viewModel.EraseAtAsync(40, 30);
+
+        var canvas = Assert.IsType<CanvasSnapshotDto>(viewModel.CurrentCanvas);
+        Assert.Empty(canvas.Objects);
+        Assert.True(viewModel.Revision > strokeRevision);
+        Assert.True(viewModel.CanUndo);
+    }
+
+    [Fact]
     public void ProductCanvasPreview_ConvertsPointerToDocumentCoordinates()
     {
         var snapshot = new CanvasSnapshotDto(

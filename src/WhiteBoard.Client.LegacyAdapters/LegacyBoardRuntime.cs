@@ -225,6 +225,26 @@ internal sealed class LegacyBoardRuntime : IAsyncDisposable
         }
     }
 
+    internal async Task<RuntimeWorkspaceOperationResult> EraseAtAsync(
+        float x,
+        float y,
+        CancellationToken cancellationToken = default)
+    {
+        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            var session = await EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
+            var operation = await session.EraseAtAsync(x, y, cancellationToken).ConfigureAwait(false);
+            return await CaptureOperationResultAsync(session, operation.Changed, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _lifecycleGate.WaitAsync().ConfigureAwait(false);

@@ -48,6 +48,12 @@ internal interface IWhiteboardApplicationFacade
     Task<ApplicationResult<WorkspaceOperationResultDto>> CommitStrokeAsync(
         ProductStrokeInputDto stroke,
         CancellationToken cancellationToken = default);
+
+    /// <summary>在文档坐标附近执行橡皮擦，返回权威工作区快照。</summary>
+    Task<ApplicationResult<WorkspaceOperationResultDto>> EraseAtAsync(
+        float x,
+        float y,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
