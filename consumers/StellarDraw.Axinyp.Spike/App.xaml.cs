@@ -35,7 +35,26 @@ public partial class App : Application
                 shell = (MainWindow)await windowManager.ShowAsync<MainWindowViewModel>();
                 return shell;
             },
-            BeforeHostStopAsync = () => shell?.UnloadLegacyPluginAsync() ?? Task.CompletedTask,
+            BeforeHostStopAsync = async () =>
+            {
+                if (shell is not { } window)
+                    return;
+
+                // 业务收尾在线程池执行；legacy 插件视图的卸载必须在其所属 Dispatcher 上执行，
+                // 真实应用退出期间 Dispatcher 不再推进，此时跳过卸载交由释放路径处理。
+                var dispatcher = window.Dispatcher;
+                if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                    return;
+
+                try
+                {
+                    await dispatcher.InvokeAsync(window.UnloadLegacyPluginAsync).Task.Unwrap();
+                }
+                catch (OperationCanceledException)
+                {
+                    // 调度后 Dispatcher 关闭：排队的卸载被取消，已无法执行。
+                }
+            },
             FailureCaption = "StellarDraw Spike",
             StartupFailureMessage = "Spike 无法启动，请查看应用日志后重试。",
             ShutdownFailureMessage = "Spike 关闭未能完成，请查看应用日志；再次关闭窗口将强制退出。",

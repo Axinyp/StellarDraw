@@ -51,10 +51,25 @@ public partial class App : System.Windows.Application
 
                 ScheduleAutoCloseForVerification(shell);
             },
-            BeforeHostStopAsync = () =>
+            BeforeHostStopAsync = async () =>
             {
-                shell?.ShowStatus("正在关闭正式产品工作区…");
-                return Task.CompletedTask;
+                if (shell is not { } window)
+                    return;
+
+                // 状态文字更新属于 UI 亲和工作：业务收尾在线程池执行，必须调度回 Dispatcher；
+                // 真实应用退出期间 Dispatcher 不再推进，此时跳过（宿主仍会停止与释放）。
+                var dispatcher = window.Dispatcher;
+                if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                    return;
+
+                try
+                {
+                    await dispatcher.InvokeAsync(() => window.ShowStatus("正在关闭正式产品工作区…")).Task;
+                }
+                catch (OperationCanceledException)
+                {
+                    // 调度后 Dispatcher 关闭：排队的收尾被取消，已无法执行。
+                }
             },
             FailureCaption = "WhiteBoard.Client",
             StartupFailureMessage = "客户端无法启动，请查看应用日志后重试。",
