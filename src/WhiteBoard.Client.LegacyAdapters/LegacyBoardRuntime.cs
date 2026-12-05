@@ -345,6 +345,32 @@ internal sealed class LegacyBoardRuntime : IAsyncDisposable
         }
     }
 
+    internal async Task<RuntimeWorkspaceOperationResult> DeleteSelectionAsync(
+        CancellationToken cancellationToken = default)
+    {
+        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            var session = await EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
+            var selectedIds = await session.GetSelectedObjectIdsAsync(cancellationToken).ConfigureAwait(false);
+            if (selectedIds.Count == 0)
+            {
+                return await CaptureOperationResultAsync(session, contentChanged: false, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            var operation = await session.DeleteObjectsAsync(selectedIds, ct: cancellationToken)
+                .ConfigureAwait(false);
+            return await CaptureOperationResultAsync(session, operation.Changed, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _lifecycleGate.WaitAsync().ConfigureAwait(false);

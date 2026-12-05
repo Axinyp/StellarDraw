@@ -10,6 +10,8 @@
         <KeyBinding Key="N" Modifiers="Ctrl" Command="{Binding CreateNewDocumentCommand}" />
         <KeyBinding Key="O" Modifiers="Ctrl" Command="{Binding Document.OpenCommand}" />
         <KeyBinding Key="S" Modifiers="Ctrl" Command="{Binding Document.SaveCommand}" />
+        <KeyBinding Key="Delete" Command="{Binding DeleteSelectionCommand}" />
+        <KeyBinding Key="Back" Command="{Binding DeleteSelectionCommand}" />
     </UserControl.InputBindings>
     <Grid Margin="20">
         <Grid.RowDefinitions>
@@ -43,6 +45,11 @@
                               Content="选择"
                               ToolTip="选择与变换"
                               Unchecked="OnSelectToolToggled" />
+                <Button Margin="0,0,8,0"
+                        Padding="12,6"
+                        Command="{Binding DeleteSelectionCommand}"
+                        Content="删除"
+                        ToolTip="删除选中对象 (Delete)" />
                 <Button Margin="0,0,8,0"
                         Padding="12,6"
                         Command="{Binding CreateNewDocumentCommand}"

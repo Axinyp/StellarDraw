@@ -196,6 +196,65 @@ public sealed class ProductInkCommitTests
     }
 
     [Fact]
+    public async Task LegacyFacade_DeleteSelectionRemovesSelectedObjectsAndUndoRestores()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+        var emptyDelete = await facade.DeleteSelectionAsync();
+        var committed = await facade.CommitStrokeAsync(CreateStroke());
+        var committedResult = Assert.IsType<WorkspaceOperationResultDto>(committed.Value);
+        var strokeId = Assert.Single(committedResult.Workspace.CurrentCanvas.Objects).Id;
+        var selected = await facade.SetSelectionAsync([strokeId]);
+
+        var deleted = await facade.DeleteSelectionAsync();
+        var undone = await facade.UndoAsync();
+
+        Assert.True(emptyDelete.Succeeded);
+        Assert.False(Assert.IsType<WorkspaceOperationResultDto>(emptyDelete.Value).ContentChanged);
+        Assert.True(selected.Succeeded);
+        Assert.Equal(
+            strokeId,
+            Assert.Single(Assert.IsType<WorkspaceOperationResultDto>(selected.Value)
+                .Workspace.CurrentCanvas.SelectedObjectIds ?? []));
+
+        var deletedResult = Assert.IsType<WorkspaceOperationResultDto>(deleted.Value);
+        Assert.True(deletedResult.ContentChanged);
+        Assert.Empty(deletedResult.Workspace.CurrentCanvas.Objects);
+        Assert.Empty(deletedResult.Workspace.CurrentCanvas.SelectedObjectIds ?? []);
+        Assert.NotEqual(committedResult.ContentStamp, deletedResult.ContentStamp);
+
+        var undoneResult = Assert.IsType<WorkspaceOperationResultDto>(undone.Value);
+        Assert.True(undoneResult.ContentChanged);
+        Assert.IsType<CanvasStrokeDto>(Assert.Single(undoneResult.Workspace.CurrentCanvas.Objects));
+        Assert.Equal(committedResult.ContentStamp, undoneResult.ContentStamp);
+    }
+
+    [Fact]
+    public async Task ClientHome_DeleteSelectionCommandAppliesAuthoritativeSnapshot()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+        var viewModel = new ClientHomeViewModel(facade);
+        await viewModel.RefreshAsync();
+        await viewModel.CommitInkStrokeAsync(
+        [
+            new ProductInkPoint(10, 10, 0.5f),
+            new ProductInkPoint(40, 30, 0.7f),
+            new ProductInkPoint(80, 60, 0.9f),
+        ]);
+        var stroke = Assert.IsType<CanvasStrokeDto>(
+            Assert.Single(Assert.IsType<CanvasSnapshotDto>(viewModel.CurrentCanvas).Objects));
+        await viewModel.SetSelectionAsync([stroke.Id]);
+        var selectedRevision = viewModel.Revision;
+
+        await viewModel.DeleteSelectionCommand.ExecuteAsync(null);
+
+        Assert.Empty(Assert.IsType<CanvasSnapshotDto>(viewModel.CurrentCanvas).Objects);
+        Assert.True(viewModel.Revision > selectedRevision);
+        Assert.True(viewModel.CanUndo);
+    }
+
+    [Fact]
     public void ProductCanvasPreview_ConvertsPointerToDocumentCoordinates()
     {
         var snapshot = new CanvasSnapshotDto(

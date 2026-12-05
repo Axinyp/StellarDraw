@@ -151,3 +151,10 @@ internal sealed record ProductStrokePointDto(float X, float Y, float Pressure);
 4. **交互**：选择工具下单击选中/空白清空、空白拖动框选（Ctrl 加选）、拖动选中对象移动、八向手柄缩放、顶部旋转手柄；拖动过程只做本地预览，释放时提交一条命令；选择命中按对象边界（legacy 空间索引语义，容差 4 文档像素），无需新增 legacy API。
 5. **`ContentStamp` 语义**：选择不写内容标识；移动/缩放/旋转进入撤销历史并触发脏标记。
 6. **测试**：facade 假实现已同步；真实交互与产品级读写回归待统一补。
+
+## 删除选中切片（2026-12-05）
+
+1. **facade 命令**：`DeleteSelectionAsync()` 删除当前选择并清空选择；空选择返回 `ContentChanged=false`。
+2. **runtime**：读取当前选择后调用 `DeleteObjectsAsync`，每个对象进入 legacy 撤销历史。
+3. **交互**：选择工具下按 `Delete`/`Backspace` 或点击工具栏「删除」。
+4. **测试**：真实 runtime 覆盖删除、撤销恢复与空选择无变更；VM 命令覆盖权威快照应用。

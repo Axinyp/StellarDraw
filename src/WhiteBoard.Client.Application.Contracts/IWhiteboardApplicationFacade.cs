@@ -77,6 +77,10 @@ internal interface IWhiteboardApplicationFacade
         float pivotX,
         float pivotY,
         CancellationToken cancellationToken = default);
+
+    /// <summary>删除当前选择中的对象并清空选择；空选择不产生内容变更。</summary>
+    Task<ApplicationResult<WorkspaceOperationResultDto>> DeleteSelectionAsync(
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>

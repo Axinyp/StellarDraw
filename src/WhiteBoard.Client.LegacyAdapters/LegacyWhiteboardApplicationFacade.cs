@@ -299,6 +299,13 @@ internal sealed class LegacyWhiteboardApplicationFacade : IWhiteboardApplication
             cancellationToken);
     }
 
+    public Task<ApplicationResult<WorkspaceOperationResultDto>> DeleteSelectionAsync(
+        CancellationToken cancellationToken = default) =>
+        ExecuteWorkspaceOperationAsync(
+            _runtime.DeleteSelectionAsync,
+            "Whiteboard selection delete failed.",
+            cancellationToken);
+
     private static bool TryMapStrokePoints(
         ProductStrokeInputDto stroke,
         out PressurePoint[] points)

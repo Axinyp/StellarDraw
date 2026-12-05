@@ -352,6 +352,9 @@ public sealed class DocumentPersistenceTests
             float pivotY,
             CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "rotate-stamp");
 
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> DeleteSelectionAsync(
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "delete-stamp");
+
         private static Task<ApplicationResult<WorkspaceOperationResultDto>> CompleteOperationAsync(
             bool changed,
             string stamp) =>

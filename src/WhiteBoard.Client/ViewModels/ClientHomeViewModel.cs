@@ -182,6 +182,9 @@ public sealed partial class ClientHomeViewModel : ObservableObject
         RunWorkspaceOperationAsync(
             token => _facade.RotateSelectionAsync(angleDegrees, pivotX, pivotY, token));
 
+    [RelayCommand]
+    private Task DeleteSelectionAsync() => RunWorkspaceOperationAsync(_facade.DeleteSelectionAsync);
+
     partial void OnSelectedPageIdChanged(string? value)
     {
         if (_isApplyingSnapshot && !string.IsNullOrWhiteSpace(value))
