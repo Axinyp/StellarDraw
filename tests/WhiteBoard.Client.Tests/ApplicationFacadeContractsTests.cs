@@ -539,6 +539,11 @@ public sealed class ApplicationFacadeContractsTests
             CancellationToken cancellationToken = default) =>
             CompleteOperationAsync("page-1", 1, contentChanged: true);
 
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> InsertImageAsync(
+            ProductImageInputDto image,
+            CancellationToken cancellationToken = default) =>
+            CompleteOperationAsync("page-1", 1, contentChanged: true);
+
         private static Task<ApplicationResult<WorkspaceOperationResultDto>> CompleteOperationAsync(
             string currentPageId,
             long revision,
@@ -650,6 +655,10 @@ public sealed class ApplicationFacadeContractsTests
             CancellationToken cancellationToken = default) => CompleteOperationAsync(true);
 
         public Task<ApplicationResult<WorkspaceOperationResultDto>> DeleteSelectionAsync(
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true);
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> InsertImageAsync(
+            ProductImageInputDto image,
             CancellationToken cancellationToken = default) => CompleteOperationAsync(true);
 
         private static Task<ApplicationResult<WorkspaceOperationResultDto>> CompleteOperationAsync(

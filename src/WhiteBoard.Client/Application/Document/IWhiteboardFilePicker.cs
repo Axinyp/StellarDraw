@@ -10,4 +10,7 @@ internal interface IWhiteboardFilePicker
     Task<FileSelection?> PickSaveFileAsync(
         string? suggestedFileName,
         CancellationToken cancellationToken = default);
+
+    Task<FileSelection?> PickImageFileAsync(
+        CancellationToken cancellationToken = default);
 }

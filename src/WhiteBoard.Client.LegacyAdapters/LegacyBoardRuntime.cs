@@ -366,6 +366,55 @@ internal sealed class LegacyBoardRuntime : IAsyncDisposable
         }
     }
 
+    internal async Task<RuntimeWorkspaceOperationResult> InsertImageAsync(
+        byte[] bytes,
+        float centerX,
+        float centerY,
+        CancellationToken cancellationToken = default)
+    {
+        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            var session = await EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
+            if (!ImageAssetValidator.TryValidate(bytes, out var info) || info is null)
+                throw new InvalidDataException("图片格式或内容无效。");
+
+            var snapshot = await session.CaptureUiSnapshotAsync(cancellationToken).ConfigureAwait(false);
+            var canvasWidth = snapshot.CanvasSize.Width;
+            var canvasHeight = snapshot.CanvasSize.Height;
+            var (width, height) = FitImageToCanvas(info.Width, info.Height, canvasWidth, canvasHeight);
+            var x = Math.Clamp(centerX - width / 2, 0, Math.Max(0, canvasWidth - width));
+            var y = Math.Clamp(centerY - height / 2, 0, Math.Max(0, canvasHeight - height));
+
+            var assetId = RawImageAssetStore.ComputeAssetId(bytes);
+            if (!RawImageAssetStore.TryStore(assetId, bytes))
+                throw new InvalidDataException("图片无法加入当前白板。");
+
+            var image = new ImageObject(assetId, x, y, width, height);
+            await session.AddImageAsync(image, ct: cancellationToken).ConfigureAwait(false);
+            await session.SetSelectedObjectIdsAsync([image.Id], cancellationToken).ConfigureAwait(false);
+            return await CaptureOperationResultAsync(session, contentChanged: true, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    private static (float Width, float Height) FitImageToCanvas(
+        int pixelWidth,
+        int pixelHeight,
+        float canvasWidth,
+        float canvasHeight)
+    {
+        var maxWidth = Math.Max(1f, canvasWidth * 0.8f);
+        var maxHeight = Math.Max(1f, canvasHeight * 0.8f);
+        var scale = Math.Min(1.0, Math.Min(maxWidth / pixelWidth, maxHeight / pixelHeight));
+        return ((float)(pixelWidth * scale), (float)(pixelHeight * scale));
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _lifecycleGate.WaitAsync().ConfigureAwait(false);

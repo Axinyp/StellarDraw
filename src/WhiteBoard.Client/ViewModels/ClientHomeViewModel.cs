@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.IO;
 using System.Windows.Media;
 using WhiteBoard.Client.Application.Contracts;
 using WhiteBoard.Client.Application.Document;
@@ -24,6 +25,7 @@ public sealed partial class ClientHomeViewModel : ObservableObject
 {
     private readonly IWhiteboardApplicationFacade _facade;
     private readonly IProductOperationCoordinator _coordinator;
+    private readonly IWhiteboardFilePicker? _filePicker;
     private readonly object _selectionSync = new();
     private bool _isApplyingSnapshot;
     private string? _pendingPageId;
@@ -111,6 +113,7 @@ public sealed partial class ClientHomeViewModel : ObservableObject
     {
         _facade = facade ?? throw new ArgumentNullException(nameof(facade));
         _coordinator = coordinator ?? new ProductOperationCoordinator();
+        _filePicker = filePicker;
         _selectedPenColor = PenColors[0];
         if (documentStore is not null && filePicker is not null)
         {
@@ -225,6 +228,61 @@ public sealed partial class ClientHomeViewModel : ObservableObject
 
     [RelayCommand]
     private Task DeleteSelectionAsync() => RunWorkspaceOperationAsync(_facade.DeleteSelectionAsync);
+
+    [RelayCommand]
+    private async Task InsertImageAsync()
+    {
+        if (_filePicker is null)
+        {
+            WorkspaceMessage = "当前环境不支持选择图片文件。";
+            return;
+        }
+
+        FileSelection? selection;
+        try
+        {
+            selection = await _filePicker.PickImageFileAsync().ConfigureAwait(true);
+        }
+        catch (Exception)
+        {
+            WorkspaceMessage = GetFailureMessage(ProductErrorCode.InternalFailure);
+            return;
+        }
+
+        if (selection is null)
+            return;
+
+        var fileInfo = new FileInfo(selection.Path);
+        if (!fileInfo.Exists)
+        {
+            WorkspaceMessage = "所选图片文件不存在。";
+            return;
+        }
+
+        if (fileInfo.Length is 0 or > ProductDocumentLimits.MaxCanvasImageBytes)
+        {
+            WorkspaceMessage = "图片文件为空或超过 20 MB 上限。";
+            return;
+        }
+
+        byte[] bytes;
+        try
+        {
+            bytes = await File.ReadAllBytesAsync(selection.Path).ConfigureAwait(true);
+        }
+        catch (Exception)
+        {
+            WorkspaceMessage = "无法读取所选图片文件。";
+            return;
+        }
+
+        var canvasSize = (CurrentCanvas as CanvasSnapshotDto)?.CanvasSize;
+        var centerX = canvasSize is null ? 0f : canvasSize.Width / 2;
+        var centerY = canvasSize is null ? 0f : canvasSize.Height / 2;
+        var input = new ProductImageInputDto(bytes, centerX, centerY);
+        await RunWorkspaceOperationAsync(
+            token => _facade.InsertImageAsync(input, token)).ConfigureAwait(true);
+    }
 
     partial void OnSelectedPageIdChanged(string? value)
     {
@@ -402,7 +460,12 @@ public sealed partial class ClientHomeViewModel : ObservableObject
                 .ToArray();
             CurrentPage = Pages.FirstOrDefault(page => page.Id == workspace.CurrentPageId);
             CurrentCanvas = workspace.CurrentCanvas;
-            SelectedPageId = workspace.CurrentPageId;
+            // 已有排队的新页选择时，不让旧快照回显覆盖用户最新意图。
+            bool hasPendingSelection;
+            lock (_selectionSync)
+                hasPendingSelection = !string.IsNullOrWhiteSpace(_pendingPageId);
+            if (!hasPendingSelection)
+                SelectedPageId = workspace.CurrentPageId;
             Revision = workspace.Revision;
             CanUndo = workspace.History.CanUndo;
             CanRedo = workspace.History.CanRedo;
@@ -427,6 +490,7 @@ public sealed partial class ClientHomeViewModel : ObservableObject
         errorCode switch
         {
             ProductErrorCode.OperationCancelled => "工作区操作已取消。",
+            ProductErrorCode.DocumentInvalid => "文件内容或参数无效，已忽略本次操作。",
             ProductErrorCode.PageNotFound => "页面已不存在，已恢复当前工作区状态。",
             ProductErrorCode.RuntimeUnavailable => "白板运行时当前不可用。",
             ProductErrorCode.OperationTimedOut => "工作区操作超时。",

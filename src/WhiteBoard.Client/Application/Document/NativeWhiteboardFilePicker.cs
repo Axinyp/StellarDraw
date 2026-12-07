@@ -7,6 +7,9 @@ internal sealed class NativeWhiteboardFilePicker : IWhiteboardFilePicker
 {
     private const string Filter = "星绘白板文档 (*.whiteboard)|*.whiteboard|所有文件 (*.*)|*.*";
 
+    private const string ImageFilter =
+        "图片 (*.png;*.jpg;*.jpeg;*.gif;*.bmp)|*.png;*.jpg;*.jpeg;*.gif;*.bmp|所有文件 (*.*)|*.*";
+
     public Task<FileSelection?> PickOpenFileAsync(
         CancellationToken cancellationToken = default)
     {
@@ -40,6 +43,24 @@ internal sealed class NativeWhiteboardFilePicker : IWhiteboardFilePicker
             OverwritePrompt = true,
             FileName = NormalizeSuggestedFileName(suggestedFileName),
             Title = "保存白板文档",
+        };
+        var result = dialog.ShowDialog(System.Windows.Application.Current?.MainWindow);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(result == true
+            ? new FileSelection(dialog.FileName, Path.GetFileName(dialog.FileName))
+            : null);
+    }
+
+    public Task<FileSelection?> PickImageFileAsync(
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var dialog = new OpenFileDialog
+        {
+            CheckFileExists = true,
+            Filter = ImageFilter,
+            Multiselect = false,
+            Title = "插入图片",
         };
         var result = dialog.ShowDialog(System.Windows.Application.Current?.MainWindow);
         cancellationToken.ThrowIfCancellationRequested();

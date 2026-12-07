@@ -1,4 +1,6 @@
+using System.IO;
 using WhiteBoard.Client.Application.Contracts;
+using WhiteBoard.Client.Application.Document;
 using WhiteBoard.Client.Application.Input;
 using WhiteBoard.Client.Controls;
 using WhiteBoard.Client.LegacyAdapters;
@@ -349,6 +351,192 @@ public sealed class ProductInkCommitTests
         Assert.Equal(1000, corner.X, 3);
         Assert.Equal(1000, corner.Y, 3);
         Assert.False(missing);
+    }
+
+    [Fact]
+    public async Task LegacyFacade_InsertImageStoresAssetAndSelectsNewObject()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+        var png = CreatePngBytes(64, 48);
+
+        var inserted = await facade.InsertImageAsync(new ProductImageInputDto(png, 960, 540));
+
+        Assert.True(inserted.Succeeded);
+        var result = Assert.IsType<WorkspaceOperationResultDto>(inserted.Value);
+        Assert.True(result.ContentChanged);
+        var canvas = result.Workspace.CurrentCanvas;
+        var image = Assert.IsType<CanvasImageDto>(Assert.Single(canvas.Objects));
+        Assert.False(image.DisplayBytes.IsEmpty);
+        Assert.Equal(image.Id, Assert.Single(canvas.SelectedObjectIds ?? []));
+
+        var bounds = image.Bounds;
+        Assert.True(bounds.Width <= canvas.CanvasSize.Width * 0.8f + 0.01f);
+        Assert.True(bounds.Height <= canvas.CanvasSize.Height * 0.8f + 0.01f);
+        Assert.Equal(64f / 48f, bounds.Width / bounds.Height, 3);
+        Assert.Equal((canvas.CanvasSize.Width - bounds.Width) / 2, bounds.X, 2);
+        Assert.Equal((canvas.CanvasSize.Height - bounds.Height) / 2, bounds.Y, 2);
+    }
+
+    [Fact]
+    public async Task LegacyFacade_InsertImageRejectsInvalidInputWithoutMutation()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+        var initialStamp = await facade.CaptureContentStampAsync();
+        var png = CreatePngBytes(8, 6);
+
+        var invalidInputs = new[]
+        {
+            new ProductImageInputDto([], 960, 540),
+            new ProductImageInputDto([1, 2, 3, 4], 960, 540),
+            new ProductImageInputDto(png, float.NaN, 540),
+        };
+
+        foreach (var input in invalidInputs)
+        {
+            var rejected = await facade.InsertImageAsync(input);
+            Assert.False(rejected.Succeeded);
+            Assert.Equal(ProductErrorCode.DocumentInvalid, rejected.ErrorCode);
+            Assert.Null(rejected.Value);
+        }
+
+        var finalStamp = await facade.CaptureContentStampAsync();
+        Assert.Equal(initialStamp.Value, finalStamp.Value);
+    }
+
+    [Fact]
+    public async Task ClientHome_InsertImageCommandLoadsPickedFileAndAppliesSnapshot()
+    {
+        var path = Path.Combine(
+            Path.GetTempPath(),
+            $"stellardraw-test-{Guid.NewGuid():N}.png");
+        await File.WriteAllBytesAsync(path, CreatePngBytes(32, 24));
+        try
+        {
+            await using var runtime = new LegacyBoardRuntime();
+            IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+            var picker = new StubImagePicker(new FileSelection(path, Path.GetFileName(path)));
+            var viewModel = new ClientHomeViewModel(facade, filePicker: picker);
+            await viewModel.RefreshAsync();
+            var initialRevision = viewModel.Revision;
+
+            await viewModel.InsertImageCommand.ExecuteAsync(null);
+
+            var canvas = Assert.IsType<CanvasSnapshotDto>(viewModel.CurrentCanvas);
+            var image = Assert.IsType<CanvasImageDto>(Assert.Single(canvas.Objects));
+            Assert.False(image.DisplayBytes.IsEmpty);
+            Assert.Equal(image.Id, Assert.Single(canvas.SelectedObjectIds ?? []));
+            Assert.True(viewModel.Revision > initialRevision);
+            Assert.True(viewModel.CanUndo);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private sealed class StubImagePicker(FileSelection? selection) : IWhiteboardFilePicker
+    {
+        public Task<FileSelection?> PickOpenFileAsync(
+            CancellationToken cancellationToken = default) => Task.FromResult<FileSelection?>(null);
+
+        public Task<FileSelection?> PickSaveFileAsync(
+            string? suggestedFileName,
+            CancellationToken cancellationToken = default) => Task.FromResult<FileSelection?>(null);
+
+        public Task<FileSelection?> PickImageFileAsync(
+            CancellationToken cancellationToken = default) => Task.FromResult(selection);
+    }
+
+    private static byte[] CreatePngBytes(int width, int height)
+    {
+        var stride = width * 4;
+        var raw = new byte[(stride + 1) * height];
+        for (var row = 0; row < height; row++)
+        {
+            var rowStart = row * (stride + 1);
+            raw[rowStart] = 0;
+            for (var col = 0; col < width; col++)
+            {
+                var offset = rowStart + 1 + col * 4;
+                raw[offset] = 0x30;
+                raw[offset + 1] = 0x60;
+                raw[offset + 2] = 0x90;
+                raw[offset + 3] = 0xFF;
+            }
+        }
+
+        using var stream = new MemoryStream();
+        stream.Write([137, 80, 78, 71, 13, 10, 26, 10]);
+        Span<byte> header = stackalloc byte[13];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(header, (uint)width);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(header[4..], (uint)height);
+        header[8] = 8;
+        header[9] = 6;
+        WritePngChunk(stream, "IHDR"u8, header);
+        WritePngChunk(stream, "IDAT"u8, CreateZlibStoredStream(raw));
+        WritePngChunk(stream, "IEND"u8, []);
+        return stream.ToArray();
+    }
+
+    private static void WritePngChunk(
+        Stream stream,
+        ReadOnlySpan<byte> type,
+        ReadOnlySpan<byte> data)
+    {
+        Span<byte> length = stackalloc byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(length, (uint)data.Length);
+        stream.Write(length);
+        stream.Write(type);
+        stream.Write(data);
+        var crc = 0xFFFFFFFFu;
+        foreach (var value in type)
+            crc = UpdatePngCrc(crc, value);
+        foreach (var value in data)
+            crc = UpdatePngCrc(crc, value);
+        Span<byte> crcBytes = stackalloc byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(crcBytes, ~crc);
+        stream.Write(crcBytes);
+    }
+
+    private static uint UpdatePngCrc(uint crc, byte value)
+    {
+        crc ^= value;
+        for (var bit = 0; bit < 8; bit++)
+            crc = (crc & 1) != 0 ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
+        return crc;
+    }
+
+    private static byte[] CreateZlibStoredStream(byte[] payload)
+    {
+        using var stream = new MemoryStream();
+        stream.WriteByte(0x78);
+        stream.WriteByte(0x01);
+        stream.WriteByte(0x01);
+        stream.WriteByte((byte)(payload.Length & 0xFF));
+        stream.WriteByte((byte)((payload.Length >> 8) & 0xFF));
+        stream.WriteByte((byte)(~payload.Length & 0xFF));
+        stream.WriteByte((byte)((~payload.Length >> 8) & 0xFF));
+        stream.Write(payload);
+        var adler = ComputeAdler32(payload);
+        stream.WriteByte((byte)(adler >> 24));
+        stream.WriteByte((byte)(adler >> 16));
+        stream.WriteByte((byte)(adler >> 8));
+        stream.WriteByte((byte)adler);
+        return stream.ToArray();
+    }
+
+    private static uint ComputeAdler32(ReadOnlySpan<byte> data)
+    {
+        uint a = 1;
+        uint b = 0;
+        foreach (var value in data)
+        {
+            a = (a + value) % 65521;
+            b = (b + a) % 65521;
+        }
+        return (b << 16) | a;
     }
 
     private static ProductStrokeInputDto CreateStroke() =>

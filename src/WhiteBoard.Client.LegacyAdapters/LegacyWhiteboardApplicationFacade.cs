@@ -307,6 +307,25 @@ internal sealed class LegacyWhiteboardApplicationFacade : IWhiteboardApplication
             "Whiteboard selection delete failed.",
             cancellationToken);
 
+    public Task<ApplicationResult<WorkspaceOperationResultDto>> InsertImageAsync(
+        ProductImageInputDto image,
+        CancellationToken cancellationToken = default)
+    {
+        if (image is null || image.Bytes is null ||
+            image.Bytes.Length is 0 or > ProductDocumentLimits.MaxCanvasImageBytes ||
+            !float.IsFinite(image.CenterX) || !float.IsFinite(image.CenterY))
+        {
+            return Task.FromResult(
+                ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                    ProductErrorCode.DocumentInvalid));
+        }
+
+        return ExecuteWorkspaceOperationAsync(
+            token => _runtime.InsertImageAsync(image.Bytes, image.CenterX, image.CenterY, token),
+            "Whiteboard image insertion failed.",
+            cancellationToken);
+    }
+
     private static bool TryMapStrokePoints(
         ProductStrokeInputDto stroke,
         out PressurePoint[] points)

@@ -76,6 +76,11 @@
                         Content="添加页面" />
                 <Button Margin="0,0,8,0"
                         Padding="12,6"
+                        Command="{Binding InsertImageCommand}"
+                        Content="插入图片"
+                        ToolTip="从本地文件插入图片，等比居中放入当前页" />
+                <Button Margin="0,0,8,0"
+                        Padding="12,6"
                         Command="{Binding UndoCommand}"
                         Content="撤销"
                         ToolTip="撤销 (Ctrl+Z)" />

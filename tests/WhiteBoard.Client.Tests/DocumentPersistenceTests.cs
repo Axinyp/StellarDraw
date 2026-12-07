@@ -355,6 +355,10 @@ public sealed class DocumentPersistenceTests
         public Task<ApplicationResult<WorkspaceOperationResultDto>> DeleteSelectionAsync(
             CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "delete-stamp");
 
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> InsertImageAsync(
+            ProductImageInputDto image,
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "image-stamp");
+
         private static Task<ApplicationResult<WorkspaceOperationResultDto>> CompleteOperationAsync(
             bool changed,
             string stamp) =>
@@ -404,6 +408,7 @@ public sealed class DocumentPersistenceTests
     {
         public FileSelection? OpenSelection { get; set; }
         public FileSelection? SaveSelection { get; set; }
+        public FileSelection? ImageSelection { get; set; }
         public string? LastSuggestedFileName { get; private set; }
 
         public Task<FileSelection?> PickOpenFileAsync(
@@ -416,6 +421,9 @@ public sealed class DocumentPersistenceTests
             LastSuggestedFileName = suggestedFileName;
             return Task.FromResult(SaveSelection);
         }
+
+        public Task<FileSelection?> PickImageFileAsync(
+            CancellationToken cancellationToken = default) => Task.FromResult(ImageSelection);
     }
 
     private sealed class TemporaryDirectory : IDisposable

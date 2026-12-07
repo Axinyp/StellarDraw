@@ -165,3 +165,10 @@ internal sealed record ProductStrokePointDto(float X, float Y, float Pressure);
 2. **runtime**：`CommitStrokeAsync` 接受 `StrokeStyle` 构造 `StrokeObject`，样式随页面序列化持久化。
 3. **交互**：样式工具栏提供笔型（画笔/荧光笔/马克笔）、八色板与 1–24 连续笔宽；在途预览使用当前样式（荧光笔显示半透明）；样式只作用于之后提交的新笔迹，legacy 无修改已有对象样式的命令。
 4. **测试**：真实 runtime 覆盖样式落盘与非法样式拒绝；VM 覆盖所选样式进入提交 DTO。
+
+## 图片插入切片（2026-12-05）
+
+1. **facade 契约**：`InsertImageAsync(ProductImageInputDto(Bytes, CenterX, CenterY))`；空字节、超过 `ProductDocumentLimits.MaxCanvasImageBytes`（20 MB）、中心点非有限值返回 `DocumentInvalid`。
+2. **runtime**：`ImageAssetValidator` 验证格式与像素预算取得原始宽高；按画布 80% 上限等比适配（不放大）后，以中心点放置并夹紧到画布内；`RawImageAssetStore` 按内容哈希去重存储资产，`AddImageAsync` 写入当前页，新对象自动选中并进入撤销历史。
+3. **交互**：工具栏「插入图片」经 `IWhiteboardFilePicker.PickImageFileAsync` 选择 png/jpg/jpeg/gif/bmp，读取前先按文件大小预检；插入后可用选择工具移动/缩放/旋转。
+4. **测试**：真实 runtime 覆盖资产落库、等比居中放置与自动选中、非法输入不落库；VM 命令覆盖从选择文件到权威快照应用。

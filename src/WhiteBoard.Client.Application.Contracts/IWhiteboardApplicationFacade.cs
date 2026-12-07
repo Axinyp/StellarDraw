@@ -81,6 +81,11 @@ internal interface IWhiteboardApplicationFacade
     /// <summary>删除当前选择中的对象并清空选择；空选择不产生内容变更。</summary>
     Task<ApplicationResult<WorkspaceOperationResultDto>> DeleteSelectionAsync(
         CancellationToken cancellationToken = default);
+
+    /// <summary>插入一张受验证的图片，按原始像素等比适配画布并选中新对象。</summary>
+    Task<ApplicationResult<WorkspaceOperationResultDto>> InsertImageAsync(
+        ProductImageInputDto image,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -271,6 +276,15 @@ internal sealed record ProductStrokeStyleDto(
     CanvasPenKind PenKind,
     uint ColorArgb,
     float Thickness);
+
+/// <summary>
+/// 待插入图片的压缩字节与画布上的插入中心点；
+/// 显示尺寸由实现按原始像素与画布大小等比适配，不做放大。
+/// </summary>
+internal sealed record ProductImageInputDto(
+    byte[] Bytes,
+    float CenterX,
+    float CenterY);
 
 /// <summary>选择对象的目标轴对齐边界，坐标是当前页的文档坐标。</summary>
 internal sealed record ProductObjectBoundsDto(
