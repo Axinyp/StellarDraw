@@ -403,6 +403,41 @@ internal sealed class LegacyBoardRuntime : IAsyncDisposable
         }
     }
 
+    internal async Task<RuntimeWorkspaceOperationResult> InsertTextAsync(
+        string content,
+        TextStyle style,
+        float centerX,
+        float centerY,
+        CancellationToken cancellationToken = default)
+    {
+        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            var session = await EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
+            var snapshot = await session.CaptureUiSnapshotAsync(cancellationToken).ConfigureAwait(false);
+            var canvasWidth = snapshot.CanvasSize.Width;
+            var canvasHeight = snapshot.CanvasSize.Height;
+            var (width, height) = EstimateTextBounds(
+                content,
+                style.FontSize,
+                canvasWidth,
+                canvasHeight);
+            var x = Math.Clamp(centerX - width / 2, 0, Math.Max(0, canvasWidth - width));
+            var y = Math.Clamp(centerY - height / 2, 0, Math.Max(0, canvasHeight - height));
+
+            var text = new TextObject(content, style, x, y, width, height);
+            await session.AddTextObjectAsync(text, ct: cancellationToken).ConfigureAwait(false);
+            await session.SetSelectedObjectIdsAsync([text.Id], cancellationToken).ConfigureAwait(false);
+            return await CaptureOperationResultAsync(session, contentChanged: true, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
     private static (float Width, float Height) FitImageToCanvas(
         int pixelWidth,
         int pixelHeight,
@@ -413,6 +448,28 @@ internal sealed class LegacyBoardRuntime : IAsyncDisposable
         var maxHeight = Math.Max(1f, canvasHeight * 0.8f);
         var scale = Math.Min(1.0, Math.Min(maxWidth / pixelWidth, maxHeight / pixelHeight));
         return ((float)(pixelWidth * scale), (float)(pixelHeight * scale));
+    }
+
+    // 适配层拿不到字体度量，按全角 1em、半角 0.55em、行高 1.35em 估算选择框。
+    private static (float Width, float Height) EstimateTextBounds(
+        string content,
+        float fontSize,
+        float canvasWidth,
+        float canvasHeight)
+    {
+        var lines = content.Split('\n');
+        var maxLineWidth = 0f;
+        foreach (var line in lines)
+        {
+            var lineWidth = 0f;
+            foreach (var character in line)
+                lineWidth += (char.IsAscii(character) ? 0.55f : 1.0f) * fontSize;
+            maxLineWidth = Math.Max(maxLineWidth, lineWidth);
+        }
+
+        var width = Math.Clamp(maxLineWidth, fontSize * 2, Math.Max(fontSize * 2, canvasWidth * 0.8f));
+        var height = Math.Min(lines.Length * fontSize * 1.35f, Math.Max(fontSize, canvasHeight));
+        return (width, height);
     }
 
     public async ValueTask DisposeAsync()

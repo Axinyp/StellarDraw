@@ -81,6 +81,11 @@
                         ToolTip="从本地文件插入图片，等比居中放入当前页" />
                 <Button Margin="0,0,8,0"
                         Padding="12,6"
+                        Command="{Binding OpenTextInputCommand}"
+                        Content="插入文本"
+                        ToolTip="输入文字后居中插入当前页" />
+                <Button Margin="0,0,8,0"
+                        Padding="12,6"
                         Command="{Binding UndoCommand}"
                         Content="撤销"
                         ToolTip="撤销 (Ctrl+Z)" />
@@ -230,5 +235,64 @@
                            Text="{Binding RedoStatus, StringFormat=重做：{0}}" />
             </StackPanel>
         </Grid>
+
+        <Border x:Name="TextInputOverlay"
+                Grid.RowSpan="4"
+                Background="#66000000"
+                IsVisibleChanged="OnTextInputOverlayChanged">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsTextInputOpen}" Value="True">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <Border MaxWidth="420"
+                    Padding="20"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="White"
+                    BorderBrush="#22000000"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                <StackPanel>
+                    <TextBlock FontSize="15"
+                               FontWeight="SemiBold"
+                               Foreground="#FF1F1F1F"
+                               Text="插入文本" />
+                    <TextBox x:Name="TextInputBox"
+                             Height="104"
+                             Margin="0,12,0,0"
+                             AcceptsReturn="True"
+                             FontSize="14"
+                             Text="{Binding TextInputContent, UpdateSourceTrigger=PropertyChanged}"
+                             TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" />
+                    <TextBlock Margin="0,8,0,0"
+                               FontSize="12"
+                               Foreground="#FF8A8A8A"
+                               Text="插入后可用“选择”工具移动、缩放或旋转；当前版本不支持再次编辑文字内容。"
+                               TextWrapping="Wrap" />
+                    <StackPanel Margin="0,16,0,0"
+                                HorizontalAlignment="Right"
+                                Orientation="Horizontal">
+                        <Button MinWidth="88"
+                                Margin="0,0,8,0"
+                                Padding="14,6"
+                                Command="{Binding CancelTextInputCommand}"
+                                Content="取消"
+                                IsCancel="True" />
+                        <Button MinWidth="88"
+                                Padding="14,6"
+                                Command="{Binding ConfirmTextInputCommand}"
+                                Content="插入"
+                                IsDefault="True" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
     </Grid>
 </UserControl>

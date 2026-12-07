@@ -326,6 +326,54 @@ internal sealed class LegacyWhiteboardApplicationFacade : IWhiteboardApplication
             cancellationToken);
     }
 
+    public Task<ApplicationResult<WorkspaceOperationResultDto>> InsertTextAsync(
+        ProductTextInputDto text,
+        CancellationToken cancellationToken = default)
+    {
+        if (text is null || string.IsNullOrWhiteSpace(text.Content) ||
+            text.Content.Length > ProductDocumentLimits.MaxCanvasTextCharacters ||
+            !float.IsFinite(text.CenterX) || !float.IsFinite(text.CenterY) ||
+            !TryMapTextStyle(text.Style, out var style))
+        {
+            return Task.FromResult(
+                ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                    ProductErrorCode.DocumentInvalid));
+        }
+
+        return ExecuteWorkspaceOperationAsync(
+            token => _runtime.InsertTextAsync(text.Content, style, text.CenterX, text.CenterY, token),
+            "Whiteboard text insertion failed.",
+            cancellationToken);
+    }
+
+    private static bool TryMapTextStyle(
+        ProductTextStyleDto? style,
+        out TextStyle mapped)
+    {
+        if (style is null)
+        {
+            mapped = new TextStyle("Microsoft YaHei", 24f, false, false, 0xFF000000);
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(style.FontFamily) ||
+            style.FontFamily.Length > ProductDocumentLimits.MaxCanvasFontFamilyCharacters ||
+            !float.IsFinite(style.FontSize) || style.FontSize <= 0 ||
+            style.FontSize > ProductDocumentLimits.MaxCanvasTextFontSize)
+        {
+            mapped = null!;
+            return false;
+        }
+
+        mapped = new TextStyle(
+            style.FontFamily,
+            style.FontSize,
+            style.Bold,
+            style.Italic,
+            style.ColorArgb);
+        return true;
+    }
+
     private static bool TryMapStrokePoints(
         ProductStrokeInputDto stroke,
         out PressurePoint[] points)

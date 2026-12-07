@@ -86,6 +86,11 @@ internal interface IWhiteboardApplicationFacade
     Task<ApplicationResult<WorkspaceOperationResultDto>> InsertImageAsync(
         ProductImageInputDto image,
         CancellationToken cancellationToken = default);
+
+    /// <summary>按画布中心点插入一段文本并选中新对象；显示尺寸由实现按内容估算。</summary>
+    Task<ApplicationResult<WorkspaceOperationResultDto>> InsertTextAsync(
+        ProductTextInputDto text,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -286,6 +291,24 @@ internal sealed record ProductImageInputDto(
     float CenterX,
     float CenterY);
 
+/// <summary>
+/// 待插入文本的内容、画布上的目标中心点与可选样式；
+/// 未提供样式时按微软雅黑、24 像素、黑色插入。
+/// </summary>
+internal sealed record ProductTextInputDto(
+    string Content,
+    float CenterX,
+    float CenterY,
+    ProductTextStyleDto? Style = null);
+
+/// <summary>文本样式；颜色为 ARGB，字号是文档坐标下的像素大小。</summary>
+internal sealed record ProductTextStyleDto(
+    string FontFamily,
+    float FontSize,
+    bool Bold,
+    bool Italic,
+    uint ColorArgb);
+
 /// <summary>选择对象的目标轴对齐边界，坐标是当前页的文档坐标。</summary>
 internal sealed record ProductObjectBoundsDto(
     string Id,
@@ -358,4 +381,5 @@ internal static class ProductDocumentLimits
     internal const int MaxCanvasFontFamilyCharacters = 256;
     internal const int MaxCanvasImageBytes = 20 * 1024 * 1024;
     internal const float MaxStrokeThickness = 64f;
+    internal const float MaxCanvasTextFontSize = 256f;
 }

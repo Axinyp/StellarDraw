@@ -172,3 +172,10 @@ internal sealed record ProductStrokePointDto(float X, float Y, float Pressure);
 2. **runtime**：`ImageAssetValidator` 验证格式与像素预算取得原始宽高；按画布 80% 上限等比适配（不放大）后，以中心点放置并夹紧到画布内；`RawImageAssetStore` 按内容哈希去重存储资产，`AddImageAsync` 写入当前页，新对象自动选中并进入撤销历史。
 3. **交互**：工具栏「插入图片」经 `IWhiteboardFilePicker.PickImageFileAsync` 选择 png/jpg/jpeg/gif/bmp，读取前先按文件大小预检；插入后可用选择工具移动/缩放/旋转。
 4. **测试**：真实 runtime 覆盖资产落库、等比居中放置与自动选中、非法输入不落库；VM 命令覆盖从选择文件到权威快照应用。
+
+## 插入文本切片（2026-12-05）
+
+1. **facade 契约**：`InsertTextAsync(ProductTextInputDto(Content, CenterX, CenterY, Style?))`；空白内容、长度超过 `ProductDocumentLimits.MaxCanvasTextCharacters`、中心点非有限值、样式非法（空字族、字号 ≤0 或超过 `MaxCanvasTextFontSize`）返回 `DocumentInvalid`。
+2. **runtime**：按全角 1em、半角 0.55em、行高 1.35em 估算选择框（适配层无字体度量），中心点夹紧画布后 `AddTextObjectAsync` 写入当前页，新对象自动选中并进入撤销历史。
+3. **交互**：工具栏「插入文本」打开窗口内浮层输入（多行，取消/插入），插入时取当前笔色、微软雅黑 24 像素；插入后可用选择工具移动/缩放/旋转，legacy 无修改已有文本内容的命令，当前版本不支持再次编辑文字。
+4. **测试**：真实 runtime 覆盖内容/默认样式/居中/自动选中与非法输入不落库；VM 覆盖浮层打开、空白内容不插入、确认后应用权威快照。

@@ -45,6 +45,12 @@ public partial class ClientHomeView : UserControl
             : ProductCanvasTool.Ink;
     }
 
+    private void OnTextInputOverlayChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (TextInputOverlay.Visibility == Visibility.Visible)
+            TextInputBox.Focus();
+    }
+
     private async Task CommitInkStrokeAsync(IReadOnlyList<ProductInkPoint> points)
     {
         if (DataContext is ClientHomeViewModel viewModel)

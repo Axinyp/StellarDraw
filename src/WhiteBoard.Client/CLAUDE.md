@@ -3,7 +3,7 @@
 # WhiteBoard.Client
 
 ## 模块职责
-活跃的正式 WPF Client Shell，负责组装 Axinyp 宿主、主题、本地化、主窗口和正式 Product Document Mode；通过 `WhiteBoard.Client.Application.Contracts` 与 `WhiteBoard.Client.LegacyAdapters` 访问受控白板能力。当前产品能力包括工作区快照、页面/文档命令、保存 checkpoint、**画布编辑**（鼠标/触控笔笔迹提交、右键拖动擦除、选择工具下的单击/框选/Ctrl 加选、拖动移动、八向缩放与旋转、Delete/Backspace 删除选中、笔型/八色/连续笔宽样式工具栏且作用于新笔迹、从本地文件插入图片并等比居中放置），以及**桌面交互基线**（Ctrl+Z/Y/N/O/S 快捷键、标题脏标记、未保存关闭确认层）。legacy plugin compatibility 不进入正式 Client 启动链，仅由独立 `WhiteBoard.Legacy.Compatibility` 测试和 Spike 验证。
+活跃的正式 WPF Client Shell，负责组装 Axinyp 宿主、主题、本地化、主窗口和正式 Product Document Mode；通过 `WhiteBoard.Client.Application.Contracts` 与 `WhiteBoard.Client.LegacyAdapters` 访问受控白板能力。当前产品能力包括工作区快照、页面/文档命令、保存 checkpoint、**画布编辑**（鼠标/触控笔笔迹提交、右键拖动擦除、选择工具下的单击/框选/Ctrl 加选、拖动移动、八向缩放与旋转、Delete/Backspace 删除选中、笔型/八色/连续笔宽样式工具栏且作用于新笔迹、从本地文件插入图片并等比居中放置、窗口内浮层输入后居中插入文本），以及**桌面交互基线**（Ctrl+Z/Y/N/O/S 快捷键、标题脏标记、未保存关闭确认层）。legacy plugin compatibility 不进入正式 Client 启动链，仅由独立 `WhiteBoard.Legacy.Compatibility` 测试和 Spike 验证。
 
 ## 入口与关键符号
 - `App.xaml.cs`：`App.OnStartup` 调用 `WpfApplicationLifecycle.RunAsync`；注册产品 facade、文档存储和文件选择器，启动后仅报告正式 Product Document Mode 状态。
@@ -19,7 +19,7 @@
 `net11.0-windows` WinExe，依赖 Hosting/Hosting.Wpf、Microsoft Generic Host、CommunityToolkit.Mvvm、Application.Contracts 和 LegacyAdapters。正式 Client 不引用或复制 legacy plugin、Compatibility 或 legacy Contracts。环境变量 `WHITEBOARD_CLIENT_AUTOCLOSE_SECONDS` 仅用于无人值守验证。
 
 ## 测试
-`tests/WhiteBoard.Client.Tests` 覆盖正式 Shell 激活、首次导航 Shell-ready 信号、失败时安全状态、产品 facade、按 `PageId` 的最小工作区命令、P4 共享产品操作串行化、保存 checkpoint 竞态与文档命令、笔迹提交与擦除（权威快照/撤销恢复/无效输入拒绝/坐标换算）、笔迹样式（笔型/颜色/粗细落盘与非法样式拒绝）、删除选中（撤销恢复/空选择无变更）、图片插入（资产落库/等比居中/自动选中/非法输入拒绝）、窗口标题脏标记；WPF 测试需 STA。快捷键、关闭确认层与选择/变换真实交互回归待统一补。Compatibility 的详细生命周期由独立测试项目和 Spike trusted artifact smoke 覆盖。
+`tests/WhiteBoard.Client.Tests` 覆盖正式 Shell 激活、首次导航 Shell-ready 信号、失败时安全状态、产品 facade、按 `PageId` 的最小工作区命令、P4 共享产品操作串行化、保存 checkpoint 竞态与文档命令、笔迹提交与擦除（权威快照/撤销恢复/无效输入拒绝/坐标换算）、笔迹样式（笔型/颜色/粗细落盘与非法样式拒绝）、删除选中（撤销恢复/空选择无变更）、图片插入（资产落库/等比居中/自动选中/非法输入拒绝）、文本插入（浮层输入/默认样式/居中/非法输入拒绝）、窗口标题脏标记；WPF 测试需 STA。快捷键、关闭确认层与选择/变换真实交互回归待统一补。Compatibility 的详细生命周期由独立测试项目和 Spike trusted artifact smoke 覆盖。
 
 ## 边界与导航
 - Client 是 Axinyp 的正式消费者，不把白板领域能力下沉到框架。

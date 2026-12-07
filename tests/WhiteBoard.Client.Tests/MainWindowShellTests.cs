@@ -206,6 +206,12 @@ public sealed class MainWindowShellTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(ApplicationResult<WorkspaceOperationResultDto>.Failure(
                 ProductErrorCode.RuntimeUnavailable));
+
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> InsertTextAsync(
+            ProductTextInputDto text,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationResult<WorkspaceOperationResultDto>.Failure(
+                ProductErrorCode.RuntimeUnavailable));
     }
 
     private static async Task WaitForInitializationAsync(MainWindowViewModel viewModel)

@@ -104,6 +104,14 @@ public sealed partial class ClientHomeViewModel : ObservableObject
     [ObservableProperty]
     private double _strokeThickness = 3;
 
+    /// <summary>文本插入浮层是否打开。</summary>
+    [ObservableProperty]
+    private bool _isTextInputOpen;
+
+    /// <summary>文本插入浮层中的待提交内容。</summary>
+    [ObservableProperty]
+    private string _textInputContent = string.Empty;
+
     /// <summary>创建产品工作区 ViewModel。</summary>
     internal ClientHomeViewModel(
         IWhiteboardApplicationFacade facade,
@@ -193,10 +201,9 @@ public sealed partial class ClientHomeViewModel : ObservableObject
     internal Task CommitInkStrokeAsync(IReadOnlyList<ProductInkPoint> points)
     {
         ArgumentNullException.ThrowIfNull(points);
-        var color = SelectedPenColor.Color;
         var style = new ProductStrokeStyleDto(
             ToCanvasPenKind(SelectedPenKind),
-            (uint)((color.A << 24) | (color.R << 16) | (color.G << 8) | color.B),
+            ToArgb(SelectedPenColor.Color),
             (float)Math.Clamp(StrokeThickness, 1, ProductDocumentLimits.MaxStrokeThickness));
         var stroke = new ProductStrokeInputDto(
             points.Select(static point =>
@@ -228,6 +235,38 @@ public sealed partial class ClientHomeViewModel : ObservableObject
 
     [RelayCommand]
     private Task DeleteSelectionAsync() => RunWorkspaceOperationAsync(_facade.DeleteSelectionAsync);
+
+    [RelayCommand]
+    private void OpenTextInput()
+    {
+        TextInputContent = string.Empty;
+        IsTextInputOpen = true;
+    }
+
+    [RelayCommand]
+    private void CancelTextInput() => IsTextInputOpen = false;
+
+    [RelayCommand]
+    private Task ConfirmTextInputAsync()
+    {
+        var content = TextInputContent.Trim();
+        if (string.IsNullOrWhiteSpace(content))
+            return Task.CompletedTask;
+
+        IsTextInputOpen = false;
+        var canvasSize = (CurrentCanvas as CanvasSnapshotDto)?.CanvasSize;
+        var centerX = canvasSize is null ? 0f : canvasSize.Width / 2;
+        var centerY = canvasSize is null ? 0f : canvasSize.Height / 2;
+        var style = new ProductTextStyleDto(
+            "Microsoft YaHei",
+            DefaultTextFontSize,
+            Bold: false,
+            Italic: false,
+            ToArgb(SelectedPenColor.Color));
+        var input = new ProductTextInputDto(content, centerX, centerY, style);
+        return RunWorkspaceOperationAsync(
+            token => _facade.InsertTextAsync(input, token));
+    }
 
     [RelayCommand]
     private async Task InsertImageAsync()
@@ -479,12 +518,17 @@ public sealed partial class ClientHomeViewModel : ObservableObject
         }
     }
 
+    private const float DefaultTextFontSize = 24f;
+
     private static CanvasPenKind ToCanvasPenKind(ProductPenKind penKind) => penKind switch
     {
         ProductPenKind.Highlighter => CanvasPenKind.Highlighter,
         ProductPenKind.Marker => CanvasPenKind.Marker,
         _ => CanvasPenKind.Pen,
     };
+
+    private static uint ToArgb(Color color) =>
+        (uint)((color.A << 24) | (color.R << 16) | (color.G << 8) | color.B);
 
     private static string GetFailureMessage(ProductErrorCode? errorCode) =>
         errorCode switch

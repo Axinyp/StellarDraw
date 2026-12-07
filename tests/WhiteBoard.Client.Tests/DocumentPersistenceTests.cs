@@ -359,6 +359,10 @@ public sealed class DocumentPersistenceTests
             ProductImageInputDto image,
             CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "image-stamp");
 
+        public Task<ApplicationResult<WorkspaceOperationResultDto>> InsertTextAsync(
+            ProductTextInputDto text,
+            CancellationToken cancellationToken = default) => CompleteOperationAsync(true, "text-stamp");
+
         private static Task<ApplicationResult<WorkspaceOperationResultDto>> CompleteOperationAsync(
             bool changed,
             string stamp) =>

@@ -436,6 +436,116 @@ public sealed class ProductInkCommitTests
         }
     }
 
+    [Fact]
+    public async Task LegacyFacade_InsertTextStoresContentAndSelectsNewObject()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+
+        var inserted = await facade.InsertTextAsync(new ProductTextInputDto("你好 StellarDraw", 960, 540));
+
+        Assert.True(inserted.Succeeded);
+        var result = Assert.IsType<WorkspaceOperationResultDto>(inserted.Value);
+        Assert.True(result.ContentChanged);
+        var canvas = result.Workspace.CurrentCanvas;
+        var text = Assert.IsType<CanvasTextDto>(Assert.Single(canvas.Objects));
+        Assert.Equal("你好 StellarDraw", text.Content);
+        Assert.Equal("Microsoft YaHei", text.Style.FontFamily);
+        Assert.Equal(24, text.Style.FontSize);
+        Assert.Equal(0xFF000000u, text.Style.ColorArgb);
+        Assert.Equal(text.Id, Assert.Single(canvas.SelectedObjectIds ?? []));
+        Assert.True(text.Bounds.Width > 0 && text.Bounds.Height > 0);
+        Assert.Equal(canvas.CanvasSize.Width / 2, text.Bounds.X + text.Bounds.Width / 2, 1);
+        Assert.Equal(canvas.CanvasSize.Height / 2, text.Bounds.Y + text.Bounds.Height / 2, 1);
+    }
+
+    [Fact]
+    public async Task LegacyFacade_InsertTextRejectsInvalidInputWithoutMutation()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+        var initialStamp = await facade.CaptureContentStampAsync();
+
+        var invalidInputs = new[]
+        {
+            new ProductTextInputDto("", 960, 540),
+            new ProductTextInputDto("   ", 960, 540),
+            new ProductTextInputDto(
+                new string('a', ProductDocumentLimits.MaxCanvasTextCharacters + 1),
+                960,
+                540),
+            new ProductTextInputDto("内容", float.NaN, 540),
+            new ProductTextInputDto(
+                "内容",
+                960,
+                540,
+                new ProductTextStyleDto("", 24, false, false, 0xFF000000)),
+            new ProductTextInputDto(
+                "内容",
+                960,
+                540,
+                new ProductTextStyleDto("Arial", 0, false, false, 0xFF000000)),
+            new ProductTextInputDto(
+                "内容",
+                960,
+                540,
+                new ProductTextStyleDto(
+                    "Arial",
+                    ProductDocumentLimits.MaxCanvasTextFontSize + 1,
+                    false,
+                    false,
+                    0xFF000000)),
+        };
+
+        foreach (var input in invalidInputs)
+        {
+            var rejected = await facade.InsertTextAsync(input);
+            Assert.False(rejected.Succeeded);
+            Assert.Equal(ProductErrorCode.DocumentInvalid, rejected.ErrorCode);
+            Assert.Null(rejected.Value);
+        }
+
+        var finalStamp = await facade.CaptureContentStampAsync();
+        Assert.Equal(initialStamp.Value, finalStamp.Value);
+    }
+
+    [Fact]
+    public async Task ClientHome_ConfirmTextInputInsertsAuthoritativeSnapshot()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+        var viewModel = new ClientHomeViewModel(facade);
+        await viewModel.RefreshAsync();
+
+        viewModel.OpenTextInputCommand.Execute(null);
+        Assert.True(viewModel.IsTextInputOpen);
+        viewModel.TextInputContent = "  会议记录  ";
+        await viewModel.ConfirmTextInputCommand.ExecuteAsync(null);
+
+        var canvas = Assert.IsType<CanvasSnapshotDto>(viewModel.CurrentCanvas);
+        var text = Assert.IsType<CanvasTextDto>(Assert.Single(canvas.Objects));
+        Assert.Equal("会议记录", text.Content);
+        Assert.Equal(text.Id, Assert.Single(canvas.SelectedObjectIds ?? []));
+        Assert.False(viewModel.IsTextInputOpen);
+        Assert.True(viewModel.CanUndo);
+    }
+
+    [Fact]
+    public async Task ClientHome_ConfirmTextInputWithBlankContentKeepsOverlayOpen()
+    {
+        await using var runtime = new LegacyBoardRuntime();
+        IWhiteboardApplicationFacade facade = new LegacyWhiteboardApplicationFacade(runtime);
+        var viewModel = new ClientHomeViewModel(facade);
+        await viewModel.RefreshAsync();
+
+        viewModel.OpenTextInputCommand.Execute(null);
+        viewModel.TextInputContent = "   ";
+        await viewModel.ConfirmTextInputCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.IsTextInputOpen);
+        Assert.Empty(Assert.IsType<CanvasSnapshotDto>(viewModel.CurrentCanvas).Objects);
+    }
+
     private sealed class StubImagePicker(FileSelection? selection) : IWhiteboardFilePicker
     {
         public Task<FileSelection?> PickOpenFileAsync(
