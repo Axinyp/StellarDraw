@@ -1,28 +1,24 @@
+using Axinyp.AppFramework.Abstractions.Diagnostics;
+
 namespace Axinyp.AppFramework.Internal;
 
-/// <summary>
-/// 记录框架启动阶段（Initialize/StartupTask/Start）的失败归因，供插件状态机区分
-/// 「框架阶段失败」与「宿主级失败」；只在进程内使用，不进入公共 API。
-/// </summary>
+/// <summary>启动编排只有一个写入方。整条记录一次发布，避免采集到不同阶段的计数和失败信息。</summary>
 internal sealed class FrameworkStartupResult
 {
-    private int _failed;
-    private string? _stage;
-    private string? _exceptionType;
+    private FrameworkStartupSnapshot _snapshot = new("Pending", 0, null);
 
-    public bool Failed => Volatile.Read(ref _failed) != 0;
+    internal FrameworkStartupSnapshot Snapshot => Volatile.Read(ref _snapshot);
 
-    public string? Stage => Volatile.Read(ref _stage);
+    internal void Begin() => Volatile.Write(ref _snapshot, new("Initialize", 0, null));
 
-    public string? ExceptionType => Volatile.Read(ref _exceptionType);
+    internal void Enter(string stage) => Volatile.Write(ref _snapshot, Snapshot with { Stage = stage });
 
-    public void RecordFailure(string stage, string exceptionType)
+    internal void TaskCompleted()
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(stage);
-        ArgumentException.ThrowIfNullOrWhiteSpace(exceptionType);
-
-        Volatile.Write(ref _exceptionType, exceptionType);
-        Volatile.Write(ref _stage, stage);
-        Volatile.Write(ref _failed, 1);
+        var current = Snapshot;
+        Volatile.Write(ref _snapshot, current with { CompletedTaskCount = current.CompletedTaskCount + 1 });
     }
+
+    internal void RecordFailure(string exceptionType)
+        => Volatile.Write(ref _snapshot, Snapshot with { ExceptionType = exceptionType });
 }

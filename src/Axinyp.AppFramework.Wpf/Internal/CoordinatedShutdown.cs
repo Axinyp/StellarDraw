@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Windows;
+using Axinyp.AppFramework.Abstractions.Lifecycle;
 using Axinyp.AppFramework.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -19,8 +20,12 @@ internal sealed class CoordinatedShutdown(
     ILogger logger,
     IHost host,
     Window shell,
-    WpfApplicationLifecycleOptions options)
+    WpfApplicationLifecycleOptions options,
+    IApplicationCloseGuard[]? guards = null,
+    WpfExceptionMonitor? monitor = null)
 {
+    private readonly ApplicationCloseGate _closeGate = new(shell.Dispatcher, guards ?? [], logger);
+
     private enum ShutdownState
     {
         Idle,
@@ -180,10 +185,13 @@ internal sealed class CoordinatedShutdown(
                     return;
             }
 
+            if (e.Cancel) return;
             e.Cancel = true;
+            var shutdown = await _closeGate.RequestAsync(ApplicationCloseReason.WindowClosing, StartGracefulShutdownAsync);
+            if (shutdown is null) return;
             try
             {
-                await StartGracefulShutdownAsync();
+                await shutdown;
             }
             catch
             {
@@ -270,9 +278,9 @@ internal sealed class CoordinatedShutdown(
     {
         // 停机/释放回调内再次调用会等待「自己」的完成信号；重入不是清理成功，
         // 静默返回会让 `await ShutdownAsync(); Application.Shutdown();` 在宿主停止前退出。
-        if (_shutdownReentry.Value)
+        if (_shutdownReentry.Value || _closeGate.IsReentrant)
             throw new InvalidOperationException(
-                "协调停机进行中：不能在停机或释放回调内调用 ShutdownAsync 等待自身完成。");
+                "协调停机进行中：不能在关闭守卫、停机或释放回调内调用 ShutdownAsync 等待自身完成。");
 
         // 本方法可能由后台调用方经 Dispatcher 派发后在 UI 线程执行：等待共享完成信号时
         // 绝不能捕获 UI 上下文。Dispatcher 在停机期间结束时，回到 UI 的续体会被丢弃，
@@ -360,10 +368,15 @@ internal sealed class CoordinatedShutdown(
 
             default:
             {
+                var shutdown = await _closeGate.RequestAsync(
+                    ApplicationCloseReason.ShutdownRequested, StartGracefulShutdownAsync).ConfigureAwait(false);
+                if (shutdown is null)
+                    throw new OperationCanceledException("本轮关闭未获守卫批准，已取消停机请求。");
+
                 Exception? taskFailure = null;
                 try
                 {
-                    await StartGracefulShutdownAsync().ConfigureAwait(false);
+                    await shutdown.ConfigureAwait(false);
                 }
                 catch (Exception exception)
                 {
@@ -496,6 +509,8 @@ internal sealed class CoordinatedShutdown(
         // 先标记再等待：Exit 回调同步阻塞 Dispatcher 线程，UI 亲和的业务收尾
         // 只能在进程退出后由 WPF 拆除，优雅管线不得继续等它。
         _processExitObserved.TrySetResult();
+        monitor?.Dispose();
+        _closeGate.Abort();
 
         // 直接释放期间经消息泵重入的清理回调（例如释放实现再次调用 ShutdownAsync）
         // 等待的是「自己」：必须与停机管线同样立即失败，而不是把退出路径挂死。
@@ -513,6 +528,7 @@ internal sealed class CoordinatedShutdown(
 
     private Task StartGracefulShutdownAsync()
     {
+        monitor?.Dispose();
         lock (_gate)
         {
             if (_gracefulTask is not null) return _gracefulTask;

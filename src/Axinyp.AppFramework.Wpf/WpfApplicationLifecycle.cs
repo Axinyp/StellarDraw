@@ -3,6 +3,8 @@ using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Threading;
+using Axinyp.AppFramework.Abstractions.Diagnostics;
+using Axinyp.AppFramework.Abstractions.Lifecycle;
 using Axinyp.AppFramework.Extensions;
 using Axinyp.AppFramework.Wpf.Internal;
 using Microsoft.Extensions.DependencyInjection;
@@ -139,11 +141,18 @@ public static class WpfApplicationLifecycle
             // 所有权移交以门闩认领为准，而不是对象构造：自定义日志工厂可能在解析/创建时
             // 泵消息并重入退出请求，因此日志与协调器构造放在最后一次退出检查之前；
             // 检查之后只做订阅与认领，不再运行自定义代码。
-            var created = new CoordinatedShutdown(GetLogger(host), host, shell, options);
+            // 自定义 IHost 的容器可能根本不提供 IEnumerable<T>；没有注册守卫时保持原行为。
+            var guards = host.Services.GetService<IEnumerable<IApplicationCloseGuard>>()?.ToArray();
+            var monitor = options.EnableGlobalExceptionHandling
+                ? new WpfExceptionMonitor(application.Dispatcher,
+                    host.Services.GetRequiredService<IApplicationExceptionReporter>())
+                : null;
+            var created = new CoordinatedShutdown(GetLogger(host), host, shell, options, guards, monitor);
             ThrowIfExitRequestedDuringStartup(exitDuringStartup);
 
             try
             {
+                monitor?.Attach();
                 shell.Closing += created.OnShellClosing;
                 application.Exit += created.OnApplicationExit;
                 // 认领失败说明退出兜底已接管清理：协调器不得发布，否则退出后的
@@ -155,6 +164,7 @@ public static class WpfApplicationLifecycle
             }
             catch
             {
+                monitor?.Dispose();
                 shutdownState.Coordinator = null;
                 application.Exit -= created.OnApplicationExit;
                 shell.Closing -= created.OnShellClosing;
@@ -598,6 +608,8 @@ public static class WpfApplicationLifecycle
     /// 启动路径的宿主释放失败则把该异常抛给等待方（清理未完成）；启动完成前收到退出请求时，
     /// 抛出启动门闩发布的超时异常（清理未确认）。
     /// 从启动回调内部等待会自锁，此时抛出 <see cref="InvalidOperationException"/>。
+    /// 与关窗共享 UI 线程上的关闭守卫。拒绝、取消或守卫异常会取消本次停机，
+    /// 调用方收到 <see cref="OperationCanceledException"/> 后不得继续执行 Application.Shutdown。
     /// 若应用未通过 <see cref="RunAsync"/> 启动，则直接返回。
     /// </summary>
     public static async Task ShutdownAsync(Application application)

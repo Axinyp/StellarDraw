@@ -3,6 +3,7 @@
 > 状态：已实施（2026-12-03 完成两轮、2026-12-04 完成三轮 codex 审查整改，见 §12）。
 > 本稿只定义实现边界与验收标准，不新增公共 API、不修改 `PluginManifest`、不实现热加载/热卸载。
 > 上位文档：`docs/plugin-system-design.md` §6（目标生命周期）、`docs/architecture.md` 演进项 1/2/3。
+> 后续补齐范围（运行期加载/卸载、回收证明、贡献契约、失败策略等）见 `docs/plugin-lifecycle-completion.md`。
 
 ## 1. 范围与非目标
 
@@ -14,7 +15,7 @@
 - 不把 `StartupPluginRuntime.Dispose()` 包装成公共卸载 API；
 - 不修改插件发现、依赖排序、共享程序集白名单的现有语义；
 - 不改变「插件是受信任代码、ALC 不是安全沙箱」的边界；
-- 不新增模块实例的 `Dispose` 所有权，不承诺关闭插件对外工作入口、终止插件后台任务；
+- 不新增模块实例的 `Dispose` 所有权，不承诺接管插件自行创建的入口或后台任务；后续 [Phase B / C](collaboration-and-contributions.md) 仅撤销通过协作服务登记的入口，并取消、等待受跟踪的工作；
 - 不新增 `StartAsync`/`StopAsync` 并发的额外保证，沿用 Generic Host 自身的串行语义。
 
 ## 2. 与现有实现的职责映射
@@ -92,9 +93,19 @@
 
 `StopAsync`、`Dispose`、`DisposeAsync` 重复调用必须幂等：第二次调用不得重复停止模块、重复释放资源或重复 `Unload()`；并发调用必须等到同一次清理完成，不能提前返回。
 
+**停止入口单一所有权（2026-12-09）。** `PluginAwareHost.StopAsync` 首次调用在锁内创建唯一停止任务，后到调用复用同一任务并以同一异常实例重放结论，不重试、不改写首次失败。停止操作以 `CancellationToken.None` 执行：调用方取消只结束自己的等待（`WaitAsync`），不取消停止本身，避免半停机。宿主内托管服务在 `StopAsync` 中重入包装器时立即返回（`_stopReentry`），不等待自身。停止与清理对 `_host` 的交接共用 `_lifecycleSync`：清理要么看到已创建的停止任务并先等其结束再释放，要么在停止任务创建前就摘走宿主，不存在「清理已开始、停止才刚启动」的交错；清理路径内重入的停止等待按 `_stopReentry` 跳过，避免自锁。
+
 **清理回调重入。** 若 DI 释放回调（同步或异步）在清理执行期间再次调用本包装器的 `Dispose`/`DisposeAsync`，必须立即返回，不得等待「自己」的完成信号，否则停止流程自锁；独立并发调用者仍按上一段等待同一清理结果。
 
 **生命周期订阅所有权（2026-12-04）。** 宿主与插件容器内的 `IApplicationLifetimeAware` 统一经 `LifetimeSubscriptionRegistry` 单例挂接与退订：挂接中途失败时回滚已挂接订阅再走启动失败路径；`PluginAwareHost` 在宿主启动失败与释放插件容器前**直接解析该注册表**退订，不枚举 `IHostedService`（枚举会触发宿主/用户注册的工厂，对从未启动的宿主产生副作用）。
+
+**运行期装载与卸载（2026-12-10）。** `IPluginLifecycleService` 的写操作经同一信号量串行，装载目录必须是已配置插件根目录的直接子目录。运行期插件复用启动期同一套状态机与激活步骤（模块 `InitializeAsync` → 容器内 `IStartupTask` → `StartAsync`，随后按插件粒度挂接 `IApplicationLifetimeAware` 并补发当前 `Started`）；任何一步失败都在同一阶段内逆序停止已启动模块、退订、释放容器并卸载 ALC，句柄迁移到 `Faulted`，目录与模块条目撤除。卸载事务的顺序固定为「停止模块 → 退订 → 移除 `IPluginCatalog`/`IModuleCatalog`/资源目录条目 → 异步释放服务容器 → `Dispose`（`Disposed` → `Unloaded`）」，随后执行受控 GC 与弱引用检查：`Released` 才允许重装，`Unconfirmed` 发出 1048 并要求重启宿主；宿主退出路径不做回收验证。加载期与卸载期不再枚举 `IHostedService`。运行期插件由宿主在停止启动期插件之前排空，不依赖根 DI 的释放顺序。
+
+**运行期写入与停机边界（2026-12-16）。** 宿主启动成功后开放写入口，`StopApplication`、`StopAsync` 或直接释放后不再接收新写入（`host-state`）。排队操作获得写门闩后复核，已准入的操作允许完成。停止任务等待排空，随后按逆激活顺序释放运行期插件；某个插件失败仍继续清理其他插件并停止宿主，错误由共享停止任务重放。未调用停止就释放时由释放路径接管。
+
+运行期装载只接受已激活的依赖。模块完成初始化、启动与生命周期挂接后才发布模块、资源和插件目录条目；启动过程中不发布临时条目。依赖方仍活动时拒绝单独卸载依赖项（`dependency`），不级联。执行过卸载事务后，只有 `Released` 允许重新装载；`Unconfirmed` 或清理失败同时封锁原目录与 ID（`restart-required`），普通加载也不能绕过。重装时校验原目录清单 ID 未变，准入检查先于模块构造。
+
+**必需 / 可选插件的失败边界（2026-12-15）。** `plugin.json` 的 `Required` 缺省为 `true`，仅作用于发现、清单装载、插件服务容器构建（含 `ConfigureServices`）三个阶段。必需插件失败时宿主构建抛出 `AggregateException`（消息含插件 ID、阶段、异常类型），已装配状态整体回滚；`Required=false` 的插件失败时句柄迁移为 `Faulted`、从模块与插件目录撤除并记录 1047 事件，宿主与其他插件继续。核心启动阶段（`IHostedService.StartAsync`）失败仍整体回滚，不承诺按插件隔离；运行期 `LoadAsync` 失败只返回错误结果，不影响运行中的宿主。
 
 **同步释放的异步语义（2026-12-04）。** 插件容器 `Dispose()` 委托 `DisposeAsync()` 完成（与 Generic Host 的 `Host.Dispose` 同语义）。默认 DI 的同步 `Dispose` 遇到仅实现 `IAsyncDisposable` 的已解析服务会抛出，并中断该容器内剩余服务释放；此处句柄已清空容器引用，后续异步路径无法补做，因此不能在同步入口退化为 `provider.Dispose()`。WPF 侧：优雅停机与停机失败后的二次关闭都端到端 `await host.DisposeAsync()`；只剩 `Application.Exit` 同步事件无法等待，采用**有界等待**（释放放线程池，超时记录告警后继续退出）。依赖 `Dispatcher.InvokeAsync` 的释放实现在阻塞的 UI 线程上仍可能无法完成，该兜底不宣称已消除死锁风险，只保证进程能够退出。
 
@@ -294,7 +305,7 @@
 
 1041–1048 已全仓核对无占用（现有区间：1000–1003、1010–1012、1020、1030–1033、1040、1051、1060–1061）。新增 `EventId` 稳定性测试：ID 与名称唯一、不重复定义、不与已有区间相交。
 
-Phase 1 只发出 1041–1047；1048 `PluginResidualReference` 只定义、不发出，受控 GC 回收验证属于完整热卸载事务（见 `docs/plugin-system-design.md` §6）。
+Phase 1 只发出 1041–1047；1048 `PluginResidualReference` 已于 2026-12-10 随运行期卸载事务启用（见 §5「运行期装载与卸载」与 §10 第 5 项）。
 
 1045/1046 必然在 DI 与宿主日志管线释放之后发出（「先释放 DI、后卸载 ALC」的顺序约束），因此属于 best-effort：provider 已关闭时允许丢弃或抛异常，由日志隔离吞掉，不得改变清理结果，也不得以提前卸载换取日志完整性。
 
@@ -396,11 +407,12 @@ Phase 1 只发出 1041–1047；1048 `PluginResidualReference` 只定义、不�
 | 集成 | 宿主释放后插件模块可回收（保留 builder/`StartupPluginState` 引用） | 句柄模块、`IModuleCatalog.Modules`、`PluginServiceRegistry.Containers` 均清空；模块 `WeakReference` 在受控 GC 后被回收 |
 | 集成 | `ConfigureServices` 失败后暂存模块引用被清空（保留 builder） | 装配失败后暂存注册已清空，模块 `WeakReference` 在受控 GC 后被回收 |
 | 集成 | 真实 `PluginAwareHost` 并发 `Dispose`/`DisposeAsync`（PR2，用屏障暂停释放过程） | 释放完成前不得 `Unload`，所有调用不得提前返回，卸载仅一次 |
+| 集成 | 真实发布形态（`deps.json` + 本地副本，部署探针） | `dotnet publish` 插件后运行 `tests/Axinyp.AppFramework.PluginDeploymentProbe`：包内自带 `Axinyp.AppFramework.Abstractions.dll` 时仍解析到宿主实例（共享表优先于目录解析）；私有依赖与入口程序集从插件目录解析；包内确实包含 `deps.json` 与 `plugin.json` |
 | 回归 | 现有插件发现与目录去重测试 | 全部保持通过，`IPluginCatalog` 语义不变 |
 
 状态机为 internal 类型，测试通过 `InternalsVisibleTo("Axinyp.AppFramework.Tests")` 访问；IVT 与状态机同批引入（PR1），否则单测无法编译。
 
-插件 fixture 只复制入口程序集，不带 `.deps.json` 与依赖 DLL；「部署包自带 `Logging.Abstractions`/`Hosting.Abstractions` 时共享表优先于目录解析」需要真实发布形态，留待部署集成用例验证（手工拼装的 deps.json 会在 hostpolicy 组件解析阶段原生崩溃，不放入单测）。
+插件单测 fixture 只复制入口程序集，不带 `.deps.json` 与依赖 DLL；真实发布形态由 `tools/verify/plugin-deployment.sh` 覆盖（`dotnet publish` → 部署探针）。.NET 11 起 `Microsoft.Extensions.*` 属于共享框架，不再复制进插件包，因此跨 ALC 类型身份由共享框架 + 共享表双重保证，探针以 `Abstractions` 的本地副本作为共享表生效证据。
 
 PR1 的幂等单测只验证抽象回调与迁移规则，不能证明真实 ALC 卸载或宿主释放顺序；后者由 PR2 集成测试验收。
 
@@ -420,6 +432,8 @@ PR1 的幂等单测只验证抽象回调与迁移规则，不能证明真实 ALC
 2. **PR 2**：接入 `PluginAwareHost`（单一清理所有者、Host 先于插件资源的顺序保证、清理结果广播）、`StartupPluginLoadHandle`、`StartupPluginRuntime`、`StartupPluginState`（被接受句柄筛选）、`BuildModularHost`（Host 所有权交接前的清理），并在 `FrameworkHostedLifecycleService` 记录**内部**启动阶段结果供 `Faulted` 归因（不新增公共 API）；补集成测试，含真实 `PluginAwareHost` 并发清理验收。此 PR 触及 `plugin-system-design.md` §9 冻结面，实施前需单独批准。
 3. **PR 3**：新增 `PluginRuntimeEventIds`（含稳定性测试）与日志，更新 `docs/plugin-system-design.md` §6；「已实现」标注只覆盖 Phase 1 子集，不得把完整热卸载事务标为已实现。
 4. **后续**：按 §9 顺序接入插件 scope（已完成）、资源清单（启动期已完成）与 runtime 字段（启动期解析已完成）；2026-12-04 已把 scope 升级为独立容器，随后评估 Process IPC 与非进程内形态。
+5. **运行期批次（2026-12-10）**：公共 `IPluginLifecycleService` + internal 实现；`ModuleCatalog`/`PluginCatalog`/`PluginResourceCatalog` 改为可增删的写时复制快照；`LifetimeSubscriptionRegistry` 增加按组件挂接/退订；卸载事务加入受控 GC 弱引用验证并启用 1048。`required` 策略于批次 3 完成（见下一项），贡献契约仍属后续批次。
+6. **失败策略批次（2026-12-15）**：`plugin.json` 可选 `Required`（缺省 `true`）；必需插件在发现 / 清单装载 / 插件服务容器构建阶段失败时宿主构建抛 `AggregateException`（含插件 ID、阶段、异常类型）并整体回滚；`Required=false` 插件失败记 `Faulted` 快照与 1047 事件后跳过，其余插件与宿主继续；`ConfigureServices` / 容器构建失败从模块与插件目录撤除。核心启动阶段（`IHostedService.StartAsync`）失败仍整体回滚；运行期 `LoadAsync` 失败只返回错误结果。
 
 每一阶段都保持现有公共 API 与 `IPluginCatalog` 行为不变，且以现有启动期插件测试全绿为回归门槛。
 

@@ -11,6 +11,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../fixtures/CommandPlugin/CommandPlugin.csproj" />
     <ProjectReference Include="..\..\src\Axinyp.AppFramework.Wpf\Axinyp.AppFramework.Wpf.csproj" />
     <!-- 保证单独构建测试项目时子进程探针也被生成（路径由 WpfLifecycleProcessProbeTests 定位）。 -->
     <ProjectReference Include="..\Axinyp.AppFramework.Wpf.LifecycleProbe\Axinyp.AppFramework.Wpf.LifecycleProbe.csproj" />

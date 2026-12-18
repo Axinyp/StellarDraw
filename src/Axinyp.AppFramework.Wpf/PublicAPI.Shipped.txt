@@ -1,0 +1,47 @@
+#nullable enable
+Axinyp.AppFramework.Wpf.Extensions.ServiceCollectionExtensions
+Axinyp.AppFramework.Wpf.Extensions.ThemeServiceCollectionExtensions
+Axinyp.AppFramework.Wpf.Extensions.WpfLocalizationServiceCollectionExtensions
+Axinyp.AppFramework.Wpf.Extensions.WpfStartupPluginExtensions
+Axinyp.AppFramework.Wpf.Localization.LocExtension
+Axinyp.AppFramework.Wpf.Localization.LocExtension.Key.get -> string!
+Axinyp.AppFramework.Wpf.Localization.LocExtension.Key.set -> void
+Axinyp.AppFramework.Wpf.Localization.LocExtension.LocExtension(string! key) -> void
+Axinyp.AppFramework.Wpf.Region
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycle
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.AfterShellShownAsync.get -> System.Func<Microsoft.Extensions.Hosting.IHost!, System.Windows.Window!, System.Threading.Tasks.Task!>?
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.AfterShellShownAsync.init -> void
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.BeforeHostStopAsync.get -> System.Func<System.Threading.Tasks.Task!>?
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.BeforeHostStopAsync.init -> void
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.EnableGlobalExceptionHandling.get -> bool
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.EnableGlobalExceptionHandling.init -> void
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.FailureCaption.get -> string!
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.FailureCaption.init -> void
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.ForceExitTimeout.get -> System.TimeSpan
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.ForceExitTimeout.init -> void
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.HostFactory.get -> System.Func<Microsoft.Extensions.Hosting.IHost!>!
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.HostFactory.init -> void
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.ShellFactory.get -> System.Func<Microsoft.Extensions.Hosting.IHost!, System.Threading.Tasks.Task<System.Windows.Window!>!>!
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.ShellFactory.init -> void
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.ShowFailureDialogs.get -> bool
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.ShowFailureDialogs.init -> void
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.ShutdownAction.get -> System.Action<int>?
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.ShutdownAction.init -> void
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.ShutdownFailureMessage.get -> string!
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.ShutdownFailureMessage.init -> void
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.StartupFailureMessage.get -> string!
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.StartupFailureMessage.init -> void
+Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions.WpfApplicationLifecycleOptions() -> void
+override Axinyp.AppFramework.Wpf.Localization.LocExtension.ProvideValue(System.IServiceProvider! serviceProvider) -> object!
+static Axinyp.AppFramework.Wpf.Extensions.ServiceCollectionExtensions.AddView<TViewModel, TView>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Axinyp.AppFramework.Wpf.Extensions.ServiceCollectionExtensions.AddWpfPresentation(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Axinyp.AppFramework.Wpf.Extensions.ServiceCollectionExtensions.AddWpfUiContributions<TModule, TProvider>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, int order = 0) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Axinyp.AppFramework.Wpf.Extensions.ThemeServiceCollectionExtensions.AddWpfThemes(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeOptions!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Axinyp.AppFramework.Wpf.Extensions.WpfLocalizationServiceCollectionExtensions.AddWpfLocalizationBindings(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Axinyp.AppFramework.Wpf.Extensions.WpfStartupPluginExtensions.AddWpfStartupPluginsFromDirectory(this Microsoft.Extensions.Hosting.HostApplicationBuilder! builder, string! directory, System.Action<Axinyp.AppFramework.Plugins.PluginDiscoveryOptions!>? configure = null) -> Microsoft.Extensions.Hosting.HostApplicationBuilder!
+static Axinyp.AppFramework.Wpf.Region.GetName(System.Windows.DependencyObject! element) -> string?
+static Axinyp.AppFramework.Wpf.Region.SetName(System.Windows.DependencyObject! element, string? value) -> void
+static Axinyp.AppFramework.Wpf.WpfApplicationLifecycle.RunAsync(System.Windows.Application! application, Axinyp.AppFramework.Wpf.WpfApplicationLifecycleOptions! options) -> System.Threading.Tasks.Task!
+static Axinyp.AppFramework.Wpf.WpfApplicationLifecycle.ShutdownAsync(System.Windows.Application! application) -> System.Threading.Tasks.Task!
+static readonly Axinyp.AppFramework.Wpf.Region.NameProperty -> System.Windows.DependencyProperty!

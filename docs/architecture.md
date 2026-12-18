@@ -71,7 +71,7 @@
 | 实例生命周期由 DI 封装 | 宿主单例、每个 View 独立 scope（`ViewCompositionFactory`）、构造注入；不引入第三方容器 | 已落地（宿主/视图/插件级）；插件独立 `ServiceProvider` 已接入（注册隔离 + 白名单），见「已确认的演进项 1」 |
 | 应用生命周期由接口封装 | `IApplicationLifetime`（状态机）、`IApplicationLifetimeAware`、`IAsyncModuleLifecycle`、`IStartupTask`；启停由 `WpfApplicationLifecycle` 统一编排 | 已落地 |
 | 界面与业务 MVVM 解耦 | ViewModel 只持有产品 DTO；业务只经产品 Facade 访问；legacy 类型、插件句柄和 WPF 对象不跨越边界 | 已落地（正式 Client 主链路） |
-| 资源独立接口装载 | 主题经 `IThemeService` 以资源字典描述符装载，本地化经 `ILocalizationService`；UI 贡献只提供 key；插件资源经 `IPluginResourceCatalog`/`IResourceProvider` 按清单 key 取值 | 部分落地：插件资源清单已接入启动期内进程；UI 贡献 key 化与 Process IPC 见「已确认的演进项 2」 |
+| 资源独立接口装载 | 主题经 `IThemeService` 以资源字典描述符装载，本地化经 `ILocalizationService`；UI 贡献只提供 key；插件资源经 `IPluginResourceCatalog`/`IResourceProvider` 按清单 key 取值 | 进程内命令图标已按 key 取值；其他 UI 资源和 Process IPC 见「已确认的演进项 2」 |
 | 插件独立隔离，不强依赖语言 | collectible ALC + `AssemblyDependencyResolver` 做依赖隔离；manifest 已有 `runtime`/`protocolVersion`，但仅支持 `dotnet-inprocess` | 隔离已落地；语言中立未落地，边界见「已确认的演进项 3」 |
 
 两条生命周期必须分开理解：实例的创建、共享与释放由 DI 的 Singleton / Scoped / Transient 和 scope 释放决定；应用级顺序只由 `IApplicationLifetime` 与框架启停编排推进，业务代码不得自行改变状态。
@@ -80,7 +80,7 @@
 
 - **扩展面**：内部受信任插件，使用 ALC 做依赖隔离，不是安全边界，不做沙箱化。
 - **执行面（规划）**：Agent 或自动化执行的命令、生成的代码，需要独立执行边界（进程、远程或 WASM 后端）；当前未实现，不进入现有承诺。
-- **数据面（启动期已接入）**：插件资源由 manifest `resources` 清单声明，经 `IPluginResourceCatalog`/`IResourceProvider` 收敛为插件目录内的 URI 或只读流；插件仍是进程内受信任代码，该收敛不是沙箱，Process 形态的 IPC 取值未实现。
+- **数据面（启动期和运行期内进程均已接入）**：插件资源由 manifest `resources` 清单声明，经 `IPluginResourceCatalog`/`IResourceProvider` 收敛为插件目录内的 URI 或只读流；插件仍是进程内受信任代码，该收敛不是沙箱，Process 形态的 IPC 取值未实现。
 
 沙箱只属于执行面，不能替代插件加载器，也不能把 ALC 描述为安全沙箱。演进依据见 [`wpf-hosting-furion-evolution-plan.md`](wpf-hosting-furion-evolution-plan.md) 与 [`furion-microkernel-source-audit.md`](furion-microkernel-source-audit.md)。
 
@@ -102,7 +102,8 @@
 - `plugin.json` 增加 `resources` 清单（逻辑 key → 插件包内相对路径）；图标、图片、字符串统一走 key，不再由宿主直接拼路径。
 - 装载时校验越界和文件身份；插件不得自由读取插件目录之外的任意文件。
 - Process 形态通过 IPC 取资源，宿主不直接读取插件目录。
-- **进度（2026-12-03）**：启动期内进程部分已接入。`plugin.json` 的 `Resources`（逻辑 key → 插件目录内相对路径）在发现阶段校验（空 key/路径、完全同名与大小写重复、绝对路径、`..` 越界、文件不存在、路径经过符号链接/目录联接、归属无法验证均拒绝）；每个被接受插件获得 `IResourceProvider`，经宿主容器中的 `IPluginResourceCatalog` 按插件 Id 取得；句柄开始清理后拒绝新访问，入口不持有长驻流。校验只覆盖装载时刻，之后的文件系统变更不重新验证；插件仍是受信任代码，这不是沙箱。UI 贡献 key 化与 Process IPC 仍未实现。
+- **进度（2026-12-03）**：启动期内进程部分已接入。`plugin.json` 的 `Resources`（逻辑 key → 插件目录内相对路径）在发现阶段校验（空 key/路径、完全同名与大小写重复、绝对路径、`..` 越界、文件不存在、路径经过符号链接/目录联接、归属无法验证均拒绝）；每个被接受插件获得 `IResourceProvider`，经宿主容器中的 `IPluginResourceCatalog` 按插件 Id 取得；句柄开始清理后拒绝新访问，入口不持有长驻流。校验只覆盖装载时刻，之后的文件系统变更不重新验证；插件仍是受信任代码，这不是沙箱。
+- **进度（2026-12-16）**：运行期命令贡献通过 `ICommandRegistry` 发布纯数据快照，WPF 宿主按命令 ID 路由，`IWpfCommandSurface.OpenIcon` 通过插件 ID 和 `IconKey` 读取清单资源。显示文本由登记方提供，未实现通用 UI 资源协议或 Process IPC。详见[模块协作与插件命令](collaboration-and-contributions.md)。
 
 ### 3. 语言中立边界：`runtime` 与贡献协议
 

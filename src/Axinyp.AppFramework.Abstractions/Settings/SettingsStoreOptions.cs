@@ -6,6 +6,9 @@ namespace Axinyp.AppFramework.Abstractions.Settings;
 /// </summary>
 public sealed class SettingsStoreOptions
 {
+    /// <summary>目标文件版本，默认 1。升级已存在的旧文件需要连续的 ISettingsMigration。</summary>
+    public int SchemaVersion { get; set; } = 1;
+
     /// <summary>
     /// 应用名；默认用于拼接 LocalApplicationData 下的设置目录。
     /// </summary>

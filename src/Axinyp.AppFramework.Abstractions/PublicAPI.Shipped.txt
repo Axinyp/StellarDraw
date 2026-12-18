@@ -1,0 +1,316 @@
+#nullable enable
+Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext
+Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext.<Clone>$() -> Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext!
+Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext.ApplicationExceptionContext(System.Exception! Exception, Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionSource Source = Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionSource.Explicit, bool IsTerminating = false) -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext.CanHandle.get -> bool
+Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext.Deconstruct(out System.Exception! Exception, out Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionSource Source, out bool IsTerminating) -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext.Equals(Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext? other) -> bool
+Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext.Exception.get -> System.Exception!
+Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext.Exception.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext.IsTerminating.get -> bool
+Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext.IsTerminating.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext.Source.get -> Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionSource
+Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext.Source.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionSource
+Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionSource.AppDomain = 2 -> Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionSource
+Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionSource.Dispatcher = 1 -> Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionSource
+Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionSource.Explicit = 0 -> Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionSource
+Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionSource.UnobservedTask = 3 -> Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionSource
+Axinyp.AppFramework.Abstractions.Diagnostics.IApplicationExceptionHandler
+Axinyp.AppFramework.Abstractions.Diagnostics.IApplicationExceptionHandler.TryHandle(Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext! context) -> bool
+Axinyp.AppFramework.Abstractions.Diagnostics.IApplicationExceptionReporter
+Axinyp.AppFramework.Abstractions.Diagnostics.IApplicationExceptionReporter.Report(Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext! context) -> bool
+Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationCloseReason
+Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationCloseReason.ShutdownRequested = 1 -> Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationCloseReason
+Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationCloseReason.WindowClosing = 0 -> Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationCloseReason
+Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationState
+Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationState.Created = 0 -> Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationState
+Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationState.Started = 2 -> Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationState
+Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationState.Starting = 1 -> Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationState
+Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationState.Stopped = 4 -> Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationState
+Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationState.Stopping = 3 -> Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationState
+Axinyp.AppFramework.Abstractions.Lifecycle.IApplicationCloseGuard
+Axinyp.AppFramework.Abstractions.Lifecycle.IApplicationCloseGuard.CanCloseAsync(Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationCloseReason reason, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Axinyp.AppFramework.Abstractions.Lifecycle.IApplicationLifetime
+Axinyp.AppFramework.Abstractions.Lifecycle.IApplicationLifetime.State.get -> Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationState
+Axinyp.AppFramework.Abstractions.Lifecycle.IApplicationLifetime.StateChanged -> System.EventHandler<Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationState>?
+Axinyp.AppFramework.Abstractions.Lifecycle.IApplicationLifetimeAware
+Axinyp.AppFramework.Abstractions.Lifecycle.IApplicationLifetimeAware.OnStateChanged(Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationState state) -> void
+Axinyp.AppFramework.Abstractions.Localization.ILocalizationService
+Axinyp.AppFramework.Abstractions.Localization.ILocalizationService.CultureChanged -> System.EventHandler?
+Axinyp.AppFramework.Abstractions.Localization.ILocalizationService.CurrentCulture.get -> System.Globalization.CultureInfo!
+Axinyp.AppFramework.Abstractions.Localization.ILocalizationService.GetString(string! key) -> string!
+Axinyp.AppFramework.Abstractions.Localization.ILocalizationService.SetCultureAsync(System.Globalization.CultureInfo! culture, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Axinyp.AppFramework.Abstractions.Localization.LocalizationOptions
+Axinyp.AppFramework.Abstractions.Localization.LocalizationOptions.DefaultCulture.get -> System.Globalization.CultureInfo!
+Axinyp.AppFramework.Abstractions.Localization.LocalizationOptions.DefaultCulture.set -> void
+Axinyp.AppFramework.Abstractions.Localization.LocalizationOptions.LocalizationOptions() -> void
+Axinyp.AppFramework.Abstractions.Localization.LocalizationOptions.ResourceManagers.get -> System.Collections.Generic.IList<System.Resources.ResourceManager!>!
+Axinyp.AppFramework.Abstractions.Localization.LocalizationOptions.SettingsKey.get -> string!
+Axinyp.AppFramework.Abstractions.Localization.LocalizationOptions.SettingsKey.set -> void
+Axinyp.AppFramework.Abstractions.Localization.LocalizationOptions.SupportedCultures.get -> System.Collections.Generic.IList<System.Globalization.CultureInfo!>!
+Axinyp.AppFramework.Abstractions.Modules.IAsyncModuleLifecycle
+Axinyp.AppFramework.Abstractions.Modules.IAsyncModuleLifecycle.InitializeAsync(Axinyp.AppFramework.Abstractions.Modules.ModuleContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Axinyp.AppFramework.Abstractions.Modules.IAsyncModuleLifecycle.StartAsync(Axinyp.AppFramework.Abstractions.Modules.ModuleContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Axinyp.AppFramework.Abstractions.Modules.IAsyncModuleLifecycle.StopAsync(Axinyp.AppFramework.Abstractions.Modules.ModuleContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Axinyp.AppFramework.Abstractions.Modules.IModule
+Axinyp.AppFramework.Abstractions.Modules.IModule.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> void
+Axinyp.AppFramework.Abstractions.Modules.IModuleCatalog
+Axinyp.AppFramework.Abstractions.Modules.IModuleCatalog.Modules.get -> System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration!>!
+Axinyp.AppFramework.Abstractions.Modules.IModuleDescriptorProvider
+Axinyp.AppFramework.Abstractions.Modules.IModuleDescriptorProvider.GetDescriptor() -> Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor!
+Axinyp.AppFramework.Abstractions.Modules.ModuleContext
+Axinyp.AppFramework.Abstractions.Modules.ModuleContext.Configuration.get -> Microsoft.Extensions.Configuration.IConfiguration!
+Axinyp.AppFramework.Abstractions.Modules.ModuleContext.Descriptor.get -> Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor!
+Axinyp.AppFramework.Abstractions.Modules.ModuleContext.ModuleContext(Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration! registration, Microsoft.Extensions.Configuration.IConfiguration! configuration, System.IServiceProvider! services) -> void
+Axinyp.AppFramework.Abstractions.Modules.ModuleContext.Registration.get -> Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration!
+Axinyp.AppFramework.Abstractions.Modules.ModuleContext.Services.get -> System.IServiceProvider!
+Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor
+Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor.<Clone>$() -> Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor!
+Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor.Dependencies.get -> System.Collections.Generic.IReadOnlyList<System.Type!>!
+Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor.Equals(Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor? other) -> bool
+Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor.Id.get -> string!
+Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor.ModuleDescriptor(string! id, System.Collections.Generic.IReadOnlyList<System.Type!>? dependencies = null) -> void
+Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration
+Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration.<Clone>$() -> Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration!
+Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration.Deconstruct(out Axinyp.AppFramework.Abstractions.Modules.IModule! Module, out Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor! Descriptor, out int RegistrationIndex) -> void
+Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration.Descriptor.get -> Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor!
+Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration.Descriptor.init -> void
+Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration.Equals(Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration? other) -> bool
+Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration.Module.get -> Axinyp.AppFramework.Abstractions.Modules.IModule!
+Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration.Module.init -> void
+Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration.ModuleRegistration(Axinyp.AppFramework.Abstractions.Modules.IModule! Module, Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor! Descriptor, int RegistrationIndex) -> void
+Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration.ModuleType.get -> System.Type!
+Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration.RegistrationIndex.get -> int
+Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration.RegistrationIndex.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.IPluginCatalog
+Axinyp.AppFramework.Abstractions.Plugins.IPluginCatalog.Failures.get -> System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure!>!
+Axinyp.AppFramework.Abstractions.Plugins.IPluginCatalog.Plugins.get -> System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor!>!
+Axinyp.AppFramework.Abstractions.Plugins.IPluginLifecycleService
+Axinyp.AppFramework.Abstractions.Plugins.IPluginLifecycleService.GetPlugins() -> System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot!>!
+Axinyp.AppFramework.Abstractions.Plugins.IPluginLifecycleService.LoadAsync(string! pluginDirectory, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult!>!
+Axinyp.AppFramework.Abstractions.Plugins.IPluginLifecycleService.ReloadAsync(string! pluginId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult!>!
+Axinyp.AppFramework.Abstractions.Plugins.IPluginLifecycleService.UnloadAsync(string! pluginId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult!>!
+Axinyp.AppFramework.Abstractions.Plugins.IPluginResourceCatalog
+Axinyp.AppFramework.Abstractions.Plugins.IPluginResourceCatalog.GetProvider(string! pluginId) -> Axinyp.AppFramework.Abstractions.Plugins.IResourceProvider?
+Axinyp.AppFramework.Abstractions.Plugins.IPluginResourceCatalog.PluginIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Axinyp.AppFramework.Abstractions.Plugins.IResourceProvider
+Axinyp.AppFramework.Abstractions.Plugins.IResourceProvider.Keys.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Axinyp.AppFramework.Abstractions.Plugins.IResourceProvider.TryGetUri(string! key, out System.Uri? uri) -> bool
+Axinyp.AppFramework.Abstractions.Plugins.IResourceProvider.TryOpenRead(string! key, out System.IO.Stream? stream) -> bool
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.<Clone>$() -> Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor!
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.Deconstruct(out string! Id, out string! Version, out string! Directory, out string! EntryAssembly, out System.Collections.Generic.IReadOnlyList<string!>! Dependencies, out System.Collections.Generic.IReadOnlyList<string!>! ModuleTypes) -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.Dependencies.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.Dependencies.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.Directory.get -> string!
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.Directory.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.EntryAssembly.get -> string!
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.EntryAssembly.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.Equals(Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor? other) -> bool
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.Id.get -> string!
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.Id.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.ModuleTypes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.ModuleTypes.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.PluginDescriptor(string! Id, string! Version, string! Directory, string! EntryAssembly, System.Collections.Generic.IReadOnlyList<string!>! Dependencies, System.Collections.Generic.IReadOnlyList<string!>! ModuleTypes) -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.ProtocolVersion.get -> int?
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.ProtocolVersion.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.Required.get -> bool
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.Required.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.Runtime.get -> string!
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.Runtime.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.Version.get -> string!
+Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.Version.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.<Clone>$() -> Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure!
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.Deconstruct(out string! Directory, out string? Id, out Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind Kind, out string! Message) -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.Directory.get -> string!
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.Directory.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.Equals(Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure? other) -> bool
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.Id.get -> string?
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.Id.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.Kind.get -> Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.Kind.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.Message.get -> string!
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.Message.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.Metadata.get -> Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata?
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.Metadata.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.PluginLoadFailure(string! Directory, string? Id, Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind Kind, string! Message) -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.Required.get -> bool
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.Required.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind.AssemblyLoadFailed = 7 -> Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind.DependencyCycle = 4 -> Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind.DependencyFailed = 5 -> Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind.DuplicatePluginId = 2 -> Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind.EntryAssemblyMissing = 6 -> Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind.ManifestInvalid = 1 -> Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind.ManifestMissing = 0 -> Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind.ManifestUnsupported = 10 -> Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind.MissingDependency = 3 -> Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind.ModuleActivationFailed = 9 -> Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind.ModuleDiscoveryFailed = 8 -> Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.<Clone>$() -> Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata!
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.Deconstruct(out string! DiagnosticCode, out int EventId, out string? EntryAssembly, out string? DependencyId, out string? ExceptionType) -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.DependencyId.get -> string?
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.DependencyId.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.DiagnosticCode.get -> string!
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.DiagnosticCode.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.EntryAssembly.get -> string?
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.EntryAssembly.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.Equals(Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata? other) -> bool
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.EventId.get -> int
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.EventId.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.ExceptionType.get -> string?
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.ExceptionType.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.PluginLoadFailureMetadata(string! DiagnosticCode, int EventId, string? EntryAssembly = null, string? DependencyId = null, string? ExceptionType = null) -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.<Clone>$() -> Axinyp.AppFramework.Abstractions.Plugins.PluginManifest!
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.Dependencies.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.Dependencies.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.EntryAssembly.get -> string!
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.EntryAssembly.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.Equals(Axinyp.AppFramework.Abstractions.Plugins.PluginManifest? other) -> bool
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.Id.get -> string!
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.Id.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.PluginManifest() -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.ProtocolVersion.get -> int?
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.ProtocolVersion.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.Required.get -> bool
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.Required.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.Resources.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.Resources.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.Runtime.get -> string!
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.Runtime.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.SchemaVersion.get -> int?
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.SchemaVersion.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.Version.get -> string!
+Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.Version.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult
+Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.<Clone>$() -> Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult!
+Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.Deconstruct(out string? PluginId, out bool Succeeded, out Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState? State, out string? FailureStage, out string? ExceptionType, out string? Message) -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.Equals(Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult? other) -> bool
+Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.ExceptionType.get -> string?
+Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.ExceptionType.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.FailureStage.get -> string?
+Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.FailureStage.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.Message.get -> string?
+Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.Message.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.PluginId.get -> string?
+Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.PluginId.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.PluginOperationResult(string? PluginId, bool Succeeded, Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState? State, string? FailureStage = null, string? ExceptionType = null, string? Message = null) -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.State.get -> Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState?
+Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.State.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.Succeeded.get -> bool
+Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.Succeeded.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState
+Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState.Active = 1 -> Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState
+Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState.Disposed = 4 -> Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState
+Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState.Faulted = 6 -> Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState
+Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState.Loaded = 0 -> Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState
+Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState.StopRequested = 2 -> Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState
+Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState.Stopped = 3 -> Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState
+Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState.Unloaded = 5 -> Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState
+Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot
+Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.<Clone>$() -> Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot!
+Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.Deconstruct(out string! PluginId, out string! Version, out Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState State, out bool RuntimeLoaded, out string? FailureStage, out string? ExceptionType) -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.Equals(Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot? other) -> bool
+Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.ExceptionType.get -> string?
+Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.ExceptionType.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.FailureStage.get -> string?
+Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.FailureStage.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.PluginId.get -> string!
+Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.PluginId.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.PluginStateSnapshot(string! PluginId, string! Version, Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState State, bool RuntimeLoaded, string? FailureStage = null, string? ExceptionType = null) -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.RuntimeLoaded.get -> bool
+Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.RuntimeLoaded.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.State.get -> Axinyp.AppFramework.Abstractions.Plugins.PluginRuntimeState
+Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.State.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.Version.get -> string!
+Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.Version.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadConclusion
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadConclusion.Failed = 2 -> Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadConclusion
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadConclusion.Released = 0 -> Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadConclusion
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadConclusion.Unconfirmed = 1 -> Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadConclusion
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.<Clone>$() -> Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult!
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.Conclusion.get -> Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadConclusion
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.Conclusion.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.Deconstruct(out string! PluginId, out Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadConclusion Conclusion, out string? FailureStage, out string? ExceptionType, out string? Message) -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.Equals(Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult? other) -> bool
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.ExceptionType.get -> string?
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.ExceptionType.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.FailureStage.get -> string?
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.FailureStage.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.Message.get -> string?
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.Message.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.PluginId.get -> string!
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.PluginId.init -> void
+Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.PluginUnloadResult(string! PluginId, Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadConclusion Conclusion, string? FailureStage = null, string? ExceptionType = null, string? Message = null) -> void
+Axinyp.AppFramework.Abstractions.Settings.ISettingsStore
+Axinyp.AppFramework.Abstractions.Settings.ISettingsStore.GetAsync<T>(string! key, T defaultValue, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T>
+Axinyp.AppFramework.Abstractions.Settings.ISettingsStore.RemoveAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Axinyp.AppFramework.Abstractions.Settings.ISettingsStore.SetAsync<T>(string! key, T value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Axinyp.AppFramework.Abstractions.Settings.SettingsStoreOptions
+Axinyp.AppFramework.Abstractions.Settings.SettingsStoreOptions.ApplicationName.get -> string!
+Axinyp.AppFramework.Abstractions.Settings.SettingsStoreOptions.ApplicationName.set -> void
+Axinyp.AppFramework.Abstractions.Settings.SettingsStoreOptions.DirectoryPath.get -> string?
+Axinyp.AppFramework.Abstractions.Settings.SettingsStoreOptions.DirectoryPath.set -> void
+Axinyp.AppFramework.Abstractions.Settings.SettingsStoreOptions.FileName.get -> string!
+Axinyp.AppFramework.Abstractions.Settings.SettingsStoreOptions.FileName.set -> void
+Axinyp.AppFramework.Abstractions.Settings.SettingsStoreOptions.GetFilePath() -> string!
+Axinyp.AppFramework.Abstractions.Settings.SettingsStoreOptions.SettingsStoreOptions() -> void
+Axinyp.AppFramework.Abstractions.Startup.IStartupTask
+Axinyp.AppFramework.Abstractions.Startup.IStartupTask.ExecuteAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+const Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.DotNetInProcessRuntime = "dotnet-inprocess" -> string!
+override Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.ToString() -> string!
+static Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext.operator !=(Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext? left, Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext? right) -> bool
+static Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext.operator ==(Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext? left, Axinyp.AppFramework.Abstractions.Diagnostics.ApplicationExceptionContext? right) -> bool
+static Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor.operator !=(Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor? left, Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor? right) -> bool
+static Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor.operator ==(Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor? left, Axinyp.AppFramework.Abstractions.Modules.ModuleDescriptor? right) -> bool
+static Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration.operator !=(Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration? left, Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration? right) -> bool
+static Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration.operator ==(Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration? left, Axinyp.AppFramework.Abstractions.Modules.ModuleRegistration? right) -> bool
+static Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.operator !=(Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor? left, Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor? right) -> bool
+static Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor.operator ==(Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor? left, Axinyp.AppFramework.Abstractions.Plugins.PluginDescriptor? right) -> bool
+static Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.operator !=(Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure? left, Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure? right) -> bool
+static Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure.operator ==(Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure? left, Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailure? right) -> bool
+static Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.operator !=(Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata? left, Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata? right) -> bool
+static Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata.operator ==(Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata? left, Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureMetadata? right) -> bool
+static Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.operator !=(Axinyp.AppFramework.Abstractions.Plugins.PluginManifest? left, Axinyp.AppFramework.Abstractions.Plugins.PluginManifest? right) -> bool
+static Axinyp.AppFramework.Abstractions.Plugins.PluginManifest.operator ==(Axinyp.AppFramework.Abstractions.Plugins.PluginManifest? left, Axinyp.AppFramework.Abstractions.Plugins.PluginManifest? right) -> bool
+static Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.operator !=(Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult? left, Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult? right) -> bool
+static Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult.operator ==(Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult? left, Axinyp.AppFramework.Abstractions.Plugins.PluginOperationResult? right) -> bool
+static Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.operator !=(Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot? left, Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot? right) -> bool
+static Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot.operator ==(Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot? left, Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot? right) -> bool
+static Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.operator !=(Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult? left, Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult? right) -> bool
+static Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult.operator ==(Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult? left, Axinyp.AppFramework.Abstractions.Plugins.PluginUnloadResult? right) -> bool

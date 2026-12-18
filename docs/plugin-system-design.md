@@ -2,18 +2,18 @@
 
 ## 1. 评审结论与范围
 
-本文定义 Axinyp Plugin 从当前启动期模型演进到未来运行时扩展模型的设计边界。本文是设计文档，不是 runtime hot-load/hot-unload 的实现计划；在本设计获得评审批准前，不修改现有 Plugin runtime、Manifest 或 WPF catalog API。
+本文定义 Axinyp Plugin 的边界与目标态。插件能力定位为「框架内部受信装配能力」，不是插件平台；已完成闭环的验收判据见 `docs/plugin-lifecycle-completion.md`（实施记录见其 §9），实现态见 `docs/plugin-lifecycle-state-machine.md`，本文目标项与已实现部分的对应关系以验收文档为准。
 
 当前必须保持的产品边界：
 
 - Plugin 代码被视为**受信任代码**；`AssemblyLoadContext` 只提供程序集依赖隔离，不是安全 sandbox；
-- 当前模型只支持宿主构建前发现、启动期加载和模块装配；
+- 提供进程内 ALC 的启动期与运行期装载 / 卸载 / 重装、必需 / 可选失败策略、卸载回收结论与诊断；不提供不受信沙箱、独立进程 / WebView、跨进程 IPC、对外稳定 SDK 与插件市场（提供 / 不提供表见 `docs/plugin-lifecycle-completion.md` §1）；
 - 每个插件使用独立的 collectible `AssemblyLoadContext`，但插件仍运行在宿主进程权限内；
 - Plugin 模块的生命周期跟随宿主，Host 停止并释放时按反向顺序清理并调用 `Unload()`；
-- 当前不承诺运行时热加载、热卸载、插件商店、插件停用界面或运行时 UI 动态增删；
+- 不承诺不中断服务的热替换（`ReloadAsync` 允许短暂不可用）、插件商店、插件停用界面或运行时 UI 动态增删；页面 / 设置页等 WPF 贡献仍不在本期范围；
 - legacy 白板 `PluginManager` / `IWhiteboardWpfPlugin` 与 Axinyp startup plugin 分离，不得通过 bridge 伪装成 `IModule`。
 
-未来运行时插件能力必须作为独立能力设计，不能把启动期 loader 的 `Dispose()` 直接包装成热卸载 API。
+运行期装载 / 卸载必须经独立 `IPluginLifecycleService` 事务，不能把启动期 loader 的 `Dispose()` 直接包装成热卸载 API。
 
 ## 2. 当前实现基线
 
@@ -27,9 +27,9 @@
 6. 将模块回灌到宿主的 Build 前模块装配流程；
 7. Host Dispose 时反向释放插件句柄并调用 `AssemblyLoadContext.Unload()`。
 
-当前公共 `PluginManifest` 包含 `Id`、`Version`、`EntryAssembly`、插件 ID 字符串列表 `Dependencies`、逻辑 key → 插件目录内相对路径的 `Resources` 清单，以及 `SchemaVersion`（缺省按 1）、`Runtime`（缺省 `dotnet-inprocess`）和 `ProtocolVersion`（正整数，可选）字段。`Resources` 在发现阶段校验（空 key/路径、完全重名与大小写重复 key、绝对路径、`..` 越界、文件不存在、路径经过符号链接/目录联接都拒绝整个插件），运行时只经 `IResourceProvider` 取值。发现阶段还执行 schema 与执行形态策略：未知 schema 版本、非 `dotnet-inprocess` 的 `runtime`、以及未知顶层字段都按 `ManifestUnsupported` 拒绝整个插件；语法无效或字段类型错误按 `ManifestInvalid` 拒绝。当前 `StartupPluginLoadContext` 会共享 Abstractions 以及显式配置的 Microsoft/宿主契约程序集；实现包不应作为默认共享边界。
+当前公共 `PluginManifest` 包含 `Id`、`Version`、`EntryAssembly`、插件 ID 字符串列表 `Dependencies`、逻辑 key → 插件目录内相对路径的 `Resources` 清单，以及 `SchemaVersion`（缺省按 1）、`Runtime`（缺省 `dotnet-inprocess`）、`ProtocolVersion`（正整数，可选）和 `Required`（布尔，缺省 `true`；为 `false` 时该插件在发现 / 清单装载 / 插件服务容器构建阶段失败会被跳过并记录，不阻断宿主构建）字段。`Resources` 在发现阶段校验（空 key/路径、完全重名与大小写重复 key、绝对路径、`..` 越界、文件不存在、路径经过符号链接/目录联接都拒绝整个插件），运行时只经 `IResourceProvider` 取值。发现阶段还执行 schema 与执行形态策略：未知 schema 版本、非 `dotnet-inprocess` 的 `runtime`、以及未知顶层字段都按 `ManifestUnsupported` 拒绝整个插件；语法无效或字段类型错误按 `ManifestInvalid` 拒绝。当前 `StartupPluginLoadContext` 会共享 Abstractions 以及显式配置的 Microsoft/宿主契约程序集；实现包不应作为默认共享边界。
 
-当前运行时不保存“可重新加载”的插件状态机，也没有对真实 DLL fixture、程序集解析、ALC 弱引用回收或 WPF 引用链清理建立完整验收。因此，当前测试通过只能证明启动期发现和安全跳过失败插件，不代表插件可以运行时卸载。
+运行期 `IPluginLifecycleService` 已提供装载 / 卸载 / 重装、目录写时复制刷新与受控 GC 弱引用回收证明（`Released` / `Unconfirmed` 与 1048），停机由 `PluginAwareHost.StopAsync` 单一所有权收口；完整卸载事务中的贡献路由摘除与 WPF 视图 / 命令 detach 属批次 4 贡献契约范围。验收判据与批次记录见 `docs/plugin-lifecycle-completion.md`。
 
 ## 3. Failure taxonomy：当前能力与目标
 
@@ -164,7 +164,7 @@ managed 与 native 解析必须分开处理：
 
 ## 6. Future runtime lifecycle
 
-> **Phase 1 已实现子集（2026-12-03，2026-12-04 扩充）**：启动期插件的 `Loaded -> Active -> StopRequested -> Stopped -> Disposed -> Unloaded`（失败时为 `Faulted`）、对应运行时日志事件 1041–1047，以及插件独立服务容器（每个被接受插件一个 ServiceProvider，仅白名单宿主服务被转发；清理时先释放容器再进入 `Disposed`）已落地，见 `docs/plugin-lifecycle-state-machine.md`。下方完整热卸载事务——视图/命令/导航 detach、`PluginResidualReference`（1048）受控 GC 验证、运行期插件 API——**尚未实现**，不得标注为已实现。
+> **已实现子集（2026-12-03 / 2026-12-04 / 2026-12-09 / 2026-12-10 / 2026-12-15）**：启动期插件的 `Loaded -> Active -> StopRequested -> Stopped -> Disposed -> Unloaded`（失败时为 `Faulted`）、对应运行时日志事件 1041–1047、插件独立服务容器（每个被接受插件一个 ServiceProvider，仅白名单宿主服务被转发；清理时先释放容器再进入 `Disposed`）、停机单一所有权、公共 `IPluginLifecycleService` 运行期装载 / 卸载 / 重装、目录快照刷新、`PluginResidualReference`（1048）受控 GC 回收验证，以及 `Required` / 可选插件失败策略（1047）均已落地，见 `docs/plugin-lifecycle-state-machine.md` 与 `docs/plugin-lifecycle-completion.md` §9。下方完整热卸载事务中的贡献路由与视图 / 命令 detach（贡献契约，批次 4）尚未实现；其余验收判据以 `docs/plugin-lifecycle-completion.md` 为准。
 
 运行时扩展只能在单独的 runtime plugin API、状态机和 catalog snapshot 机制批准后实现。目标生命周期如下：
 

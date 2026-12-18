@@ -1,7 +1,7 @@
 namespace Axinyp.AppFramework.Abstractions.Plugins;
 
 /// <summary>
-/// 已成功发现的启动期插件公开描述（不暴露 ALC、程序集或模块实例）；
+/// 启动期与运行期插件的公开描述（不暴露 ALC、程序集或模块实例）；
 /// Runtime 与 ProtocolVersion 来自清单，供诊断与后续形态分流使用。
 /// </summary>
 public sealed record PluginDescriptor(
@@ -23,4 +23,9 @@ public sealed record PluginDescriptor(
     /// 清单声明的协议版本（可选），仅校验与透传，不代表已实现协议协商。
     /// </summary>
     public int? ProtocolVersion { get; init; }
+
+    /// <summary>
+    /// 清单是否声明为必需插件；决定装配阶段失败是否阻断宿主构建。
+    /// </summary>
+    public bool Required { get; init; } = true;
 }

@@ -77,13 +77,15 @@ public static class HostApplicationBuilderPluginExtensions
         }
 
         var state = StartupPluginStateStore.GetOrCreate(builder);
+        state.MergeDiscoveryOptions(options);
         var acceptedHandles = state.Add(catalog, runtime, diagnostics);
         foreach (var handle in acceptedHandles)
         {
-            var container = new PluginModuleContainer();
+            var container = new PluginModuleContainer(handle.Descriptor.Id);
             handle.AttachModuleContainer(container);
+            var target = new PluginModuleTarget(handle, container);
             foreach (var module in handle.Modules)
-                builder.AddModuleWithServiceTarget(module, container.Services);
+                builder.AddModuleWithServiceTarget(module, target);
         }
         return builder;
     }

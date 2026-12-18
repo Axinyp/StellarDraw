@@ -1,4 +1,5 @@
 using Axinyp.AppFramework.Abstractions.Modules;
+using Axinyp.AppFramework.Internal.Plugins;
 
 namespace Axinyp.AppFramework.Internal;
 
@@ -18,7 +19,7 @@ internal sealed class ModuleRegistry
         "模块正在装配，不能在模块回调内再次构建同一个 builder。";
 
     // 插件模块与宿主模块共享排序，但服务写入各自的插件容器，不进入宿主根集合。
-    private readonly List<(IModule Module, IServiceCollection? ServiceTarget)> _modules = [];
+    private readonly List<(IModule Module, PluginModuleTarget? Target)> _modules = [];
     private bool _faulted;
     private bool _materializing;
 
@@ -70,14 +71,14 @@ internal sealed class ModuleRegistry
             throw new InvalidOperationException("模块已完成装配，不能重复构建同一个 builder。");
     }
 
-    public void Add(IModule module, IServiceCollection? serviceTarget = null)
+    public void Add(IModule module, PluginModuleTarget? target = null)
     {
         EnsureUsable();
-        _modules.Add((module, serviceTarget));
+        _modules.Add((module, target));
     }
 
-    public IReadOnlyList<ModuleRegistration> Materialize(IServiceCollection services,
-        IConfiguration configuration)
+    public (IReadOnlyList<ModuleRegistration> Modules, IReadOnlyList<PluginModuleFailure> Failures) Materialize(
+        IServiceCollection services, IConfiguration configuration)
     {
         if (_faulted)
             throw new InvalidOperationException(AbandonedMessage);
@@ -91,9 +92,37 @@ internal sealed class ModuleRegistry
         _materializing = true;
         try
         {
-            var registrations = pending.Select((entry, index) => new ModuleRegistration(
+            var failures = new List<PluginModuleFailure>();
+            var failedTargets = new HashSet<PluginModuleTarget>();
+            var entries = new List<(IModule Module, PluginModuleTarget? Target, ModuleDescriptor Descriptor)>(pending.Length);
+            foreach (var entry in pending)
+            {
+                if (entry.Target is not null && failedTargets.Contains(entry.Target)) continue;
+                ModuleDescriptor descriptor;
+                try
+                {
+                    descriptor = GetDescriptor(entry.Module);
+                }
+                catch (Exception exception) when (entry.Target is not null)
+                {
+                    if (!TryFailOptionalTarget(entry.Target, exception, failures, failedTargets))
+                    {
+                        _faulted = true;
+                        _modules.Clear();
+                        throw PluginAssemblyFailures.Required(
+                            PluginAssemblyFailures.ConfigureServicesStage,
+                            entry.Target.Handle.Descriptor,
+                            exception);
+                    }
+                    continue;
+                }
+
+                entries.Add((entry.Module, entry.Target, descriptor));
+            }
+
+            var registrations = entries.Select((entry, index) => new ModuleRegistration(
                 entry.Module,
-                GetDescriptor(entry.Module),
+                entry.Descriptor,
                 index)).ToList();
 
             // 依赖排序在写入服务集合之前完成：排序类异常（重复/缺依赖/环）不会污染 builder，可安全重试。
@@ -103,8 +132,26 @@ internal sealed class ModuleRegistry
             {
                 foreach (var registration in sorted)
                 {
-                    var target = pending[registration.RegistrationIndex].ServiceTarget ?? services;
-                    registration.Module.ConfigureServices(target, configuration);
+                    var entry = entries[registration.RegistrationIndex];
+                    if (entry.Target is null)
+                    {
+                        registration.Module.ConfigureServices(services, configuration);
+                        continue;
+                    }
+
+                    if (failedTargets.Contains(entry.Target)) continue;
+                    try
+                    {
+                        registration.Module.ConfigureServices(entry.Target.Container.Services, configuration);
+                    }
+                    catch (Exception exception)
+                    {
+                        if (TryFailOptionalTarget(entry.Target, exception, failures, failedTargets)) continue;
+                        throw PluginAssemblyFailures.Required(
+                            PluginAssemblyFailures.ConfigureServicesStage,
+                            entry.Target.Handle.Descriptor,
+                            exception);
+                    }
                 }
             }
             catch
@@ -118,12 +165,29 @@ internal sealed class ModuleRegistry
 
             _modules.Clear();
             IsMaterialized = true;
-            return sorted;
+            var modules = sorted
+                .Where(registration => entries[registration.RegistrationIndex].Target is not { } target
+                    || !failedTargets.Contains(target))
+                .ToList();
+            return (modules, failures);
         }
         finally
         {
             _materializing = false;
         }
+    }
+
+    private static bool TryFailOptionalTarget(
+        PluginModuleTarget target,
+        Exception exception,
+        List<PluginModuleFailure> failures,
+        HashSet<PluginModuleTarget> failedTargets)
+    {
+        if (target.Handle.Required) return false;
+        // 同一插件目标的首个模块失败后其余模块无需再执行：该插件已整体跳过。
+        failedTargets.Add(target);
+        failures.Add(new PluginModuleFailure(target.Handle, PluginAssemblyFailures.ConfigureServicesStage, exception));
+        return true;
     }
 
     private static ModuleDescriptor GetDescriptor(IModule module)
@@ -135,3 +199,6 @@ internal sealed class ModuleRegistry
         return new ModuleDescriptor(type.FullName ?? type.Name);
     }
 }
+
+/// <summary>可选插件模块在装配阶段被跳过时的原始失败；由宿主构建流程记入生命周期与诊断日志。</summary>
+internal sealed record PluginModuleFailure(StartupPluginLoadHandle Handle, string Stage, Exception Exception);

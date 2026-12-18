@@ -54,6 +54,13 @@ public sealed class WpfApplicationLifecycleOptions
     /// </summary>
     public Func<Task>? BeforeHostStopAsync { get; init; }
 
+    /// <summary>
+    /// 在 Shell 协调器就绪后订阅主 Dispatcher、AppDomain 和未观察任务异常，默认关闭。
+    /// 进程级事件只报告；仅明确处理的可恢复 Dispatcher 异常会标记为已处理。
+    /// 仅应由进程主宿主启用。进入停机或不可取消退出时撤销订阅。
+    /// </summary>
+    public bool EnableGlobalExceptionHandling { get; init; }
+
     /// <summary>失败对话框标题。</summary>
     public string FailureCaption { get; init; } = "应用错误";
 

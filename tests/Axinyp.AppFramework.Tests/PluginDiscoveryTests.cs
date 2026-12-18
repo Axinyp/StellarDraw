@@ -8,7 +8,9 @@ public sealed class PluginDiscoveryTests : IDisposable
     public void Build_SkipsInvalidPluginWithoutPreventingHostConstruction()
     {
         var directory = CreatePluginDirectory("invalid");
-        File.WriteAllText(Path.Combine(directory, "plugin.json"), "{ invalid json");
+        File.WriteAllText(Path.Combine(directory, "plugin.json"), """
+        { "Id": "sample.invalid", "Version": "1.0.0", "EntryAssembly": "sample.dll", "Required": false, "Runtime": "process" }
+        """);
 
         var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
         builder.AddModularHosting().AddStartupPluginsFromDirectory(_root);
@@ -16,11 +18,28 @@ public sealed class PluginDiscoveryTests : IDisposable
         using var host = builder.BuildModularHost();
         var failure = Assert.Single(host.Services.GetRequiredService<IPluginCatalog>().Failures);
 
-        Assert.Equal(PluginLoadFailureKind.ManifestInvalid, failure.Kind);
-        Assert.Equal("plugin.discovery.ManifestInvalid", failure.Metadata?.DiagnosticCode);
+        Assert.False(failure.Required);
+        Assert.Equal(PluginLoadFailureKind.ManifestUnsupported, failure.Kind);
+        Assert.Equal("plugin.discovery.ManifestUnsupported", failure.Metadata?.DiagnosticCode);
         Assert.Equal(1040, failure.Metadata?.EventId);
-        Assert.Equal(typeof(System.Text.Json.JsonException).FullName, failure.Metadata?.ExceptionType);
         Assert.Empty(host.Services.GetRequiredService<IPluginCatalog>().Plugins);
+    }
+
+    [Fact]
+    public void Build_UnparseableManifest_BlocksHostConstructionAsRequiredFailure()
+    {
+        var directory = CreatePluginDirectory("unparseable");
+        File.WriteAllText(Path.Combine(directory, "plugin.json"), "{ invalid json");
+
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+        builder.AddModularHosting().AddStartupPluginsFromDirectory(_root);
+
+        var exception = Assert.Throws<AggregateException>(() => builder.BuildModularHost());
+
+        var inner = Assert.Single(exception.InnerExceptions);
+        Assert.Contains(directory, inner.Message);
+        Assert.Contains("manifest", inner.Message);
+        Assert.Contains(typeof(System.Text.Json.JsonException).FullName!, inner.Message);
     }
 
     [Fact]
@@ -28,7 +47,7 @@ public sealed class PluginDiscoveryTests : IDisposable
     {
         var directory = CreatePluginDirectory("missing-dependency");
         File.WriteAllText(Path.Combine(directory, "plugin.json"), """
-        { "Id": "sample.missing", "Version": "1.0.0", "EntryAssembly": "sample.dll", "Dependencies": ["not.installed"] }
+        { "Id": "sample.missing", "Version": "1.0.0", "EntryAssembly": "sample.dll", "Required": false, "Dependencies": ["not.installed"] }
         """);
 
         var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
@@ -46,8 +65,8 @@ public sealed class PluginDiscoveryTests : IDisposable
     [Fact]
     public void Build_ReportsDuplicatePluginIdsCaseInsensitively()
     {
-        WriteManifest(CreatePluginDirectory("first"), "sample.plugin");
-        WriteManifest(CreatePluginDirectory("second"), "SAMPLE.PLUGIN");
+        WriteManifest(CreatePluginDirectory("first"), "sample.plugin", required: false);
+        WriteManifest(CreatePluginDirectory("second"), "SAMPLE.PLUGIN", required: false);
 
         var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
         builder.AddModularHosting().AddStartupPluginsFromDirectory(_root);
@@ -63,7 +82,7 @@ public sealed class PluginDiscoveryTests : IDisposable
     public void Build_LogsSafeStructuredPluginDiscoveryFailure()
     {
         var directory = CreatePluginDirectory("missing-entry-assembly");
-        WriteManifest(directory, "sample.missing-entry");
+        WriteManifest(directory, "sample.missing-entry", required: false);
         var loggerProvider = new RecordingLoggerProvider();
         var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
@@ -97,7 +116,7 @@ public sealed class PluginDiscoveryTests : IDisposable
     {
         var directory = CreatePluginDirectory("no-modules");
         File.Copy(typeof(IModule).Assembly.Location, Path.Combine(directory, "sample.dll"));
-        WriteManifest(directory, "sample.nomodules");
+        WriteManifest(directory, "sample.nomodules", required: false);
 
         var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
         builder.AddModularHosting().AddStartupPluginsFromDirectory(_root);
@@ -132,7 +151,7 @@ public sealed class PluginDiscoveryTests : IDisposable
     [Fact]
     public void Build_DuplicatePluginIdAcrossCalls_KeepsFirstAndRecordsFailure()
     {
-        CreateLoadablePluginDirectory("real", "sample.real");
+        CreateLoadablePluginDirectory("real", "sample.real", required: false);
 
         var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
         builder.AddModularHosting()
@@ -166,11 +185,11 @@ public sealed class PluginDiscoveryTests : IDisposable
         Assert.Throws<ObjectDisposedException>(() => host.Services);
     }
 
-    private string CreateLoadablePluginDirectory(string name, string id)
+    private string CreateLoadablePluginDirectory(string name, string id, bool required = true)
     {
         var directory = CreatePluginDirectory(name);
         File.Copy(typeof(PluginDiscoveryTests).Assembly.Location, Path.Combine(directory, "sample.dll"));
-        WriteManifest(directory, id);
+        WriteManifest(directory, id, required);
         return directory;
     }
 
@@ -181,10 +200,11 @@ public sealed class PluginDiscoveryTests : IDisposable
         return directory;
     }
 
-    private static void WriteManifest(string directory, string id)
+    private static void WriteManifest(string directory, string id, bool required = true)
     {
+        var requiredJson = required ? string.Empty : ", \"Required\": false";
         File.WriteAllText(Path.Combine(directory, "plugin.json"), $$"""
-        { "Id": "{{id}}", "Version": "1.0.0", "EntryAssembly": "sample.dll" }
+        { "Id": "{{id}}", "Version": "1.0.0", "EntryAssembly": "sample.dll"{{requiredJson}} }
         """);
     }
 

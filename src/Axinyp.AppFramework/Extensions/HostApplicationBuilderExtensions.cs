@@ -65,12 +65,12 @@ public static class HostApplicationBuilderExtensions
     /// 插件模块与宿主模块共享同一次依赖排序，但注册不会写入宿主根容器。
     /// </summary>
     internal static HostApplicationBuilder AddModuleWithServiceTarget(this HostApplicationBuilder builder,
-        IModule module, IServiceCollection services)
+        IModule module, PluginModuleTarget target)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(module);
-        ArgumentNullException.ThrowIfNull(services);
-        GetOrCreateModuleRegistry(builder).Add(module, services);
+        ArgumentNullException.ThrowIfNull(target);
+        GetOrCreateModuleRegistry(builder).Add(module, target);
         GetOrCreateStagingMarker(builder.Services).StagedCount++;
         return builder;
     }
@@ -102,9 +102,14 @@ public static class HostApplicationBuilderExtensions
         var hasPluginState = StartupPluginStateStore.TryGet(builder, out var pluginState) && pluginState is not null;
         IHost? host = null;
         ModuleCatalog? moduleCatalog = null;
+        PluginCatalog? pluginCatalog = null;
+        PluginResourceCatalog? pluginResourceCatalog = null;
         try
         {
-            var modules = GetOrCreateModuleRegistry(builder)
+            // 发现阶段存在必需插件失败时在装配任何模块前阻断宿主构建，聚合异常列明插件 ID、阶段与异常类型。
+            if (hasPluginState) pluginState!.ThrowIfRequiredFailures();
+
+            var (modules, moduleFailures) = GetOrCreateModuleRegistry(builder)
                 .Materialize(builder.Services, builder.Configuration);
             moduleCatalog = new ModuleCatalog(modules);
             builder.Services.Replace(ServiceDescriptor.Singleton<IModuleCatalog>(moduleCatalog));
@@ -112,19 +117,59 @@ public static class HostApplicationBuilderExtensions
 
             if (hasPluginState)
             {
-                builder.Services.Replace(ServiceDescriptor.Singleton<IPluginCatalog>(pluginState!.CreateCatalog()));
-                builder.Services.Replace(ServiceDescriptor.Singleton<IPluginResourceCatalog>(pluginState.CreateResourceCatalog()));
+                pluginCatalog = pluginState!.CreateCatalog();
+                pluginResourceCatalog = pluginState.CreateResourceCatalog();
+                foreach (var failure in moduleFailures)
+                {
+                    // 可选插件 ConfigureServices 失败：记入 Faulted 并摘除目录入口，宿主继续构建。
+                    pluginState.RecordOptionalFailure(failure.Handle, failure.Stage, failure.Exception);
+                    pluginCatalog.RemoveRuntime(failure.Handle.Descriptor.Id);
+                    pluginResourceCatalog.RemoveRuntime(failure.Handle);
+                }
+
+                var catalog = pluginCatalog;
+                var resources = pluginResourceCatalog;
+                builder.Services.Replace(ServiceDescriptor.Singleton<IPluginCatalog>(catalog));
+                builder.Services.Replace(ServiceDescriptor.Singleton<IPluginResourceCatalog>(resources));
+                // 运行期插件服务按需创建：未解析时不产生实例，也不参与宿主释放顺序。
+                builder.Services.Replace(ServiceDescriptor.Singleton<IPluginLifecycleService>(serviceProvider =>
+                    new PluginLifecycleService(
+                        pluginState,
+                        moduleCatalog!,
+                        catalog,
+                        resources,
+                        serviceProvider,
+                        builder.Configuration,
+                        serviceProvider.GetRequiredService<Abstractions.Lifecycle.IApplicationLifetime>(),
+                        serviceProvider.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping,
+                        serviceProvider.GetRequiredService<LifetimeSubscriptionRegistry>(),
+                        serviceProvider.GetRequiredService<ILoggerFactory>()
+                            .CreateLogger("Axinyp.AppFramework.PluginLifecycle"))));
             }
 
             host = builder.Build();
 
             if (hasPluginState)
             {
-                pluginState!.LogFailures(host.Services.GetRequiredService<ILoggerFactory>()
-                    .CreateLogger("Axinyp.AppFramework.PluginDiscovery"));
+                var loggerFactory = host.Services.GetRequiredService<ILoggerFactory>();
+                pluginState!.LogFailures(loggerFactory.CreateLogger("Axinyp.AppFramework.PluginDiscovery"));
                 // 插件服务容器必须在 Host 存活时构建：白名单服务取自宿主根容器，
-                // 构建失败会在内部逆序释放已建容器后上抛，落入外层装配失败清理。
-                pluginState.BuildServiceContainers(host.Services, GetPluginServiceRegistry(builder.Services));
+                // 必需插件构建失败会在内部逆序释放已建容器后上抛，落入外层装配失败清理；
+                // 可选插件构建失败只摘除该插件入口，宿主继续启动。
+                var dropped = pluginState.BuildServiceContainers(
+                    host.Services, GetPluginServiceRegistry(builder.Services));
+                foreach (var handle in dropped)
+                {
+                    foreach (var module in handle.Modules)
+                    {
+                        var registration = moduleCatalog!.Modules
+                            .FirstOrDefault(candidate => ReferenceEquals(candidate.Module, module));
+                        if (registration is not null) moduleCatalog.RemoveRuntime(registration);
+                    }
+                    pluginCatalog!.RemoveRuntime(handle.Descriptor.Id);
+                    pluginResourceCatalog!.RemoveRuntime(handle);
+                }
+                pluginState.LogAssemblyFailures(loggerFactory.CreateLogger("Axinyp.AppFramework.PluginDiscovery"));
                 var wrapper = new PluginAwareHost(host, pluginState);
                 host = null;
                 return wrapper;

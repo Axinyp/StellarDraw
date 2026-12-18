@@ -18,8 +18,7 @@ internal static class PluginRuntimeEventIds
     public static readonly EventId PluginFaulted = new(1047, nameof(PluginFaulted));
 
     /// <summary>
-    /// 卸载后弱引用仍存活（1048）。
-    /// Phase 1 只定义 ID；受控 GC 回收验证属于完整热卸载事务，尚未启用发出。
+    /// 卸载后弱引用仍存活（1048）；由运行期卸载事务的受控 GC 验证发出。
     /// </summary>
     public static readonly EventId PluginResidualReference = new(1048, nameof(PluginResidualReference));
 }

@@ -12,4 +12,8 @@
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
     <Compile Remove="Wpf\**\*.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="PublicAPI.Shipped.Wpf.txt;PublicAPI.Unshipped.Wpf.txt" Condition="'$(TargetFramework)' == 'net11.0-windows'" />
+  </ItemGroup>
 </Project>

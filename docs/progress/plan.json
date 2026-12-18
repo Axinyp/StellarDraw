@@ -1,0 +1,1172 @@
+{
+  "schemaVersion": 1,
+  "title": "StellarDraw 实施进度",
+  "tracks": [
+    {
+      "id": "engineering",
+      "title": "工程入口与边界",
+      "items": [
+        {
+          "id": "p0.solutions",
+          "title": "三个活动 solution 与联合视图可独立构建",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "Axinyp.AppFramework.slnx"
+            },
+            {
+              "type": "file",
+              "path": "WhiteBoard.slnx"
+            },
+            {
+              "type": "file",
+              "path": "StellarDraw.slnx"
+            },
+            {
+              "type": "contains",
+              "path": ".github/workflows/ci.yml",
+              "pattern": "Build combined solution smoke"
+            }
+          ],
+          "note": "P0；联合视图只做 no-restore smoke。"
+        },
+        {
+          "id": "p0.ci",
+          "title": "CI 分阶段覆盖 pack、package-only Spike、legacy 兼容与 consumer",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": ".github/workflows/ci.yml",
+              "pattern": "Test package-only Spike behavior"
+            },
+            {
+              "type": "contains",
+              "path": ".github/workflows/ci.yml",
+              "pattern": "trusted-artifact.sh"
+            },
+            {
+              "type": "contains",
+              "path": ".github/workflows/ci.yml",
+              "pattern": "Build package-only consumer"
+            }
+          ],
+          "note": ""
+        },
+        {
+          "id": "p0.frozen-legacy",
+          "title": "冻结 legacy 基线保留独立验证入口",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "legacy/StellarDraw.Legacy.slnx"
+            }
+          ],
+          "note": "legacy 工程不因 solution 重组移动。"
+        },
+        {
+          "id": "p1.compatibility-boundary",
+          "title": "Legacy.Compatibility 非打包、只引用 legacy Contracts",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Legacy.Compatibility/WhiteBoard.Legacy.Compatibility.csproj",
+              "pattern": "<IsPackable>false</IsPackable>"
+            },
+            {
+              "type": "notContains",
+              "path": "src/WhiteBoard.Legacy.Compatibility/WhiteBoard.Legacy.Compatibility.csproj",
+              "pattern": "Axinyp"
+            },
+            {
+              "type": "contains",
+              "path": "docs/refactor-roadmap.md",
+              "pattern": "non-packable"
+            }
+          ],
+          "note": "P1 硬边界。"
+        },
+        {
+          "id": "p1.lifecycle-unified",
+          "title": "Client 与 Spike 统一 ALC 加载、视觉树 detach 与停机时序",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/WhiteBoard.Legacy.Compatibility/Internal/LegacyWhiteboardPluginHost.cs"
+            },
+            {
+              "type": "git",
+              "pattern": "^fix\\(legacy\\): make interrupted-load cleanup ownership explicit"
+            }
+          ],
+          "note": "第三十五至三十七轮清理所有权收敛已提交。"
+        },
+        {
+          "id": "p1.mutual-exclusion",
+          "title": "正式 Client 与 Compatibility 验证轨互斥",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "notContains",
+              "path": "src/WhiteBoard.Client/WhiteBoard.Client.csproj",
+              "pattern": "WhiteBoard.Legacy.Compatibility"
+            },
+            {
+              "type": "contains",
+              "path": "docs/product-runtime-migration.md",
+              "pattern": "Client 不引用"
+            }
+          ],
+          "note": "Compatibility 不是正式 Client 的 Preview 开关。"
+        },
+        {
+          "id": "p1.deploy-artifact",
+          "title": "Compatibility trusted artifact 的发布形态（deps.json）验证",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "tools/verify/trusted-artifact.sh"
+            },
+            {
+              "type": "contains",
+              "path": "tools/verify/trusted-artifact.sh",
+              "pattern": "Category=LegacyCompatibility"
+            },
+            {
+              "type": "contains",
+              "path": "docs/development-boundaries.md",
+              "pattern": "trusted-artifact\\.sh"
+            },
+            {
+              "type": "contains",
+              "path": ".github/workflows/ci.yml",
+              "pattern": "trusted-artifact.sh"
+            }
+          ],
+          "note": "dotnet publish 真实包（deps.json + 完整依赖闭包）经 LegacyCompatibility smoke 通过；CI 已改为 publish 形态（首次流水线运行待观察）。"
+        }
+      ]
+    },
+    {
+      "id": "framework",
+      "title": "框架与插件生命周期（Phase 1）",
+      "items": [
+        {
+          "id": "plugin.state-machine",
+          "title": "插件生命周期状态机与运行时事件 1041–1047",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/PluginLifecycleStateMachine.cs"
+            },
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/PluginRuntimeEventIds.cs"
+            },
+            {
+              "type": "file",
+              "path": "tests/Axinyp.AppFramework.Tests/PluginRuntimeEventIdsTests.cs"
+            },
+            {
+              "type": "git",
+              "pattern": "^feat\\(framework\\): wire plugin lifecycle state machine"
+            }
+          ],
+          "note": "1048 已由运行期卸载事务发出（见 plugin.residual-gc）。"
+        },
+        {
+          "id": "plugin.manifest",
+          "title": "manifest schemaVersion/runtime/protocolVersion 严格校验",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/StartupPluginDiscoverer.cs",
+              "pattern": "ManifestUnsupported"
+            },
+            {
+              "type": "file",
+              "path": "tests/Axinyp.AppFramework.Tests/PluginManifestSchemaTests.cs"
+            }
+          ],
+          "note": "未知字段拒绝；非 dotnet-inprocess 按不支持拒绝。"
+        },
+        {
+          "id": "plugin.container-isolation",
+          "title": "每插件独立 ServiceProvider 与宿主白名单",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/PluginServiceContainer.cs"
+            },
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/PluginServiceRegistry.cs"
+            },
+            {
+              "type": "git",
+              "pattern": "^feat\\(plugins\\): isolate plugin service containers"
+            }
+          ],
+          "note": "宿主根容器不再解析插件服务，插件间互不可见。"
+        },
+        {
+          "id": "plugin.resources",
+          "title": "插件资源清单与 IResourceProvider",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/PluginResourceCatalog.cs"
+            },
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/PluginResourceProvider.cs"
+            },
+            {
+              "type": "file",
+              "path": "tests/Axinyp.AppFramework.Tests/PluginResourceTests.cs"
+            }
+          ],
+          "note": "启动期清单；入口不持有长驻流。"
+        },
+        {
+          "id": "plugin.lifetime-ownership",
+          "title": "插件生命周期所有权与宿主引用回收",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/LifetimeSubscriptionRegistry.cs"
+            },
+            {
+              "type": "git",
+              "pattern": "^feat\\(framework\\): own plugin lifetimes and reclaim host references"
+            }
+          ],
+          "note": "订阅统一登记/退订；终结路径切断引用。"
+        },
+        {
+          "id": "plugin.stop-ownership",
+          "title": "停机单一所有权与内部状态快照",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/PluginAwareHost.cs"
+            },
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/PluginStateSnapshot.cs"
+            },
+            {
+              "type": "file",
+              "path": "tests/Axinyp.AppFramework.Tests/PluginStopOwnershipTests.cs"
+            }
+          ],
+          "note": "StopAsync 共享任务、调用方取消不中断停止；公共快照随运行期 API 暴露。"
+        },
+        {
+          "id": "plugin.shutdown",
+          "title": "WPF 协调停机、有界退出兜底与子进程探针",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework.Wpf/Internal/CoordinatedShutdown.cs"
+            },
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework.Wpf/Internal/ApplicationStartupGate.cs"
+            },
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework.Wpf/Internal/DispatcherSynchronousWait.cs"
+            },
+            {
+              "type": "file",
+              "path": "tests/Axinyp.AppFramework.Wpf.LifecycleProbe/Program.cs"
+            },
+            {
+              "type": "file",
+              "path": "tests/Axinyp.AppFramework.Wpf.Tests/WpfLifecycleProcessProbeTests.cs"
+            }
+          ],
+          "note": "关窗与 ShutdownAsync 共享同一在途停机任务。"
+        },
+        {
+          "id": "plugin.legacy-cleanup",
+          "title": "legacy 中断加载接管与清理结论重放",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "tests/WhiteBoard.Legacy.Compatibility.Tests/LegacyWhiteboardPluginHostTests.cs"
+            },
+            {
+              "type": "git",
+              "pattern": "interrupted-load cleanup"
+            }
+          ],
+          "note": "回滚信号绑定单次加载；宽限始终占预算一半。"
+        },
+        {
+          "id": "plugin.runtime-process",
+          "title": "process 运行时形态与 IPC",
+          "status": "todo",
+          "scope": "future",
+          "evidence": [],
+          "note": "runtime=process 当前按 ManifestUnsupported 拒绝。"
+        },
+        {
+          "id": "plugin.runtime-metadata",
+          "title": "metadata 运行时形态",
+          "status": "todo",
+          "scope": "future",
+          "evidence": [],
+          "note": "未实现，不得对外宣称。"
+        },
+        {
+          "id": "plugin.runtime-webview",
+          "title": "webview 运行时形态",
+          "status": "todo",
+          "scope": "future",
+          "evidence": [],
+          "note": "仅作为保留值校验，未实现。"
+        },
+        {
+          "id": "plugin.contribution-protocol",
+          "title": "贡献协议与 IPC schema",
+          "status": "todo",
+          "scope": "future",
+          "evidence": [],
+          "note": "protocolVersion 目前只校验透传，不做协商。"
+        },
+        {
+          "id": "plugin.hot-unload",
+          "title": "完整热卸载事务（视图/命令/导航 detach）",
+          "status": "todo",
+          "scope": "future",
+          "evidence": [],
+          "note": "Phase C 已撤销进程内命令、快捷键和订阅；任意视图、导航历史和非托管任务不在本期范围。"
+        },
+        {
+          "id": "plugin.residual-gc",
+          "title": "1048 残留引用诊断与受控 GC 回收验证",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/PluginLifecycleService.cs"
+            },
+            {
+              "type": "file",
+              "path": "tests/Axinyp.AppFramework.Tests/PluginLifecycleServiceTests.cs"
+            }
+          ],
+          "note": "卸载事务执行三次受控 GC 与弱引用检查；Released 才允许重装，Unconfirmed 发出 1048。"
+        },
+        {
+          "id": "plugin.runtime-api",
+          "title": "运行期插件 API 与 catalog snapshot refresh",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework.Abstractions/Plugins/IPluginLifecycleService.cs"
+            },
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/PluginLifecycleService.cs"
+            },
+            {
+              "type": "file",
+              "path": "tests/Axinyp.AppFramework.Tests/PluginLifecycleServiceTests.cs"
+            }
+          ],
+          "note": "GetPlugins/LoadAsync/UnloadAsync/ReloadAsync；装载复用启动期激活步骤，catalog 写时复制刷新。"
+        },
+        {
+          "id": "plugin.failure-policy",
+          "title": "必需 / 可选插件失败策略（required 缺省 true）",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/StartupPluginDiscoverer.cs"
+            },
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/ModuleRegistry.cs"
+            },
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/StartupPluginState.cs"
+            },
+            {
+              "type": "file",
+              "path": "tests/Axinyp.AppFramework.Tests/PluginFailurePolicyTests.cs"
+            },
+            {
+              "type": "contains",
+              "path": "docs/plugin-lifecycle-completion.md",
+              "pattern": "### 批次 3（2026-12-15）"
+            },
+            {
+              "type": "contains",
+              "path": "README.md",
+              "pattern": "不是插件平台"
+            }
+          ],
+          "note": "仅发现/清单/容器构建三阶段；必需失败抛可定位 AggregateException 并回滚，可选失败记 Faulted 快照与 1047 后跳过；Start 失败仍整体回滚，运行期 LoadAsync 失败仅返回结果。"
+        },
+        {
+          "id": "plugin.deploy-integration",
+          "title": "部署包共享程序集边界集成验证",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "tests/Axinyp.AppFramework.PluginDeploymentProbe/Program.cs"
+            },
+            {
+              "type": "file",
+              "path": "tests/fixtures/PluginDeployment/DeploymentProbeModule.cs"
+            },
+            {
+              "type": "file",
+              "path": "tests/fixtures/PluginDeployment.Private/DeploymentPrivateProbe.cs"
+            },
+            {
+              "type": "file",
+              "path": "tools/verify/plugin-deployment.sh"
+            },
+            {
+              "type": "contains",
+              "path": "Axinyp.AppFramework.slnx",
+              "pattern": "PluginDeploymentProbe"
+            },
+            {
+              "type": "contains",
+              "path": "docs/plugin-lifecycle-state-machine.md",
+              "pattern": "plugin-deployment\\.sh"
+            },
+            {
+              "type": "contains",
+              "path": ".github/workflows/ci.yml",
+              "pattern": "plugin-deployment.sh"
+            }
+          ],
+          "note": "dotnet publish 真实包 + 部署探针通过；CI 已接线（首次流水线运行待观察）。"
+        }
+      ]
+    },
+    {
+      "id": "framework-collaboration",
+      "title": "框架 Phase B / C：模块协作与动态命令贡献",
+      "items": [
+        {
+          "id": "phase-b.messaging",
+          "title": "Phase B · 强类型消息与可撤销订阅",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Collaboration/CollaborationScope.cs"
+            },
+            {
+              "type": "contains",
+              "path": "tests/Axinyp.AppFramework.Tests/CollaborationTests.cs",
+              "pattern": "Publish_IsOrderedIsolatedAndSkipsDetachedSubscriptions"
+            }
+          ],
+          "note": "精确类型、有序分发、故障隔离。"
+        },
+        {
+          "id": "phase-b.commands",
+          "title": "Phase B · 命令与快捷键",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Collaboration/CommandRegistry.cs"
+            },
+            {
+              "type": "contains",
+              "path": "tests/Axinyp.AppFramework.Tests/CollaborationTests.cs",
+              "pattern": "Command_MetadataAndShortcutUpdatesAreAtomic"
+            }
+          ],
+          "note": "同一登记防重入，冲突拒绝，原子重映射。"
+        },
+        {
+          "id": "phase-b.jobs",
+          "title": "Phase B · 后台任务管理",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Collaboration/BackgroundTasks.cs"
+            },
+            {
+              "type": "contains",
+              "path": "tests/Axinyp.AppFramework.Tests/CollaborationTests.cs",
+              "pattern": "Background_CancelsByIdAndDrainsBeforeHostStopCompletes"
+            }
+          ],
+          "note": "按所有者隔离、按 ID 取消，关停等待受跟踪的工作。"
+        },
+        {
+          "id": "phase-b.interaction",
+          "title": "Phase B · 确认与通知",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework.Wpf/Internal/WpfInteractionPresenter.cs"
+            },
+            {
+              "type": "contains",
+              "path": "tests/Axinyp.AppFramework.Wpf.Tests/CommandSurfaceTests.cs",
+              "pattern": "Interaction_FromWorkerIsDispatchedAndDetachedOnClose"
+            }
+          ],
+          "note": "宿主独占确认入口，WPF 调度至窗口线程并随窗口解绑。"
+        },
+        {
+          "id": "phase-b.settings",
+          "title": "Phase B · JSON 偏好版本迁移",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Settings/JsonSettingsStore.cs"
+            },
+            {
+              "type": "contains",
+              "path": "tests/Axinyp.AppFramework.Tests/JsonSettingsStoreTests.cs",
+              "pattern": "Migrations_MissingFailingOrUnsafeStepNeverPublishesPartialChanges"
+            }
+          ],
+          "note": "连续升级后原子写入；拒绝降级和部分提交。"
+        },
+        {
+          "id": "phase-c.scope",
+          "title": "Phase C · 插件登记与撤销",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/PluginServiceContainer.cs"
+            },
+            {
+              "type": "contains",
+              "path": "tests/Axinyp.AppFramework.Tests/PluginLifecycleServiceTests.cs",
+              "pattern": "Collaboration_FailedActivationReleasesReservationsAndSubscriptions"
+            }
+          ],
+          "note": "激活后发布，失败撤销预留；停止前撤销协作入口并排空操作。"
+        },
+        {
+          "id": "phase-c.surface",
+          "title": "Phase C · WPF 命令入口投影",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework.Wpf/Internal/WpfCommandSurface.cs"
+            },
+            {
+              "type": "contains",
+              "path": "tests/Axinyp.AppFramework.Wpf.Tests/CommandSurfaceTests.cs",
+              "pattern": "Bind_ProjectsOrderedEntriesAndWithdrawsOnDisposeAndClose"
+            }
+          ],
+          "note": "菜单、工具栏、导航与设置入口按 ID 路由，不注入插件视图。"
+        },
+        {
+          "id": "phase-c.release",
+          "title": "Phase C · 独立插件端到端回收",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "tests/fixtures/CommandPlugin/CommandPluginProbe.cs"
+            },
+            {
+              "type": "contains",
+              "path": "tests/Axinyp.AppFramework.Wpf.Tests/CommandSurfaceTests.cs",
+              "pattern": "DynamicPlugin_MenuShortcutResourceAndCallbacksAreRemovedTogether"
+            }
+          ],
+          "note": "Shell 首次渲染后装载，菜单执行、图标 key、快捷键撤销、Released 后重装及二次卸载。"
+        }
+      ]
+    },
+    {
+      "id": "principles",
+      "title": "架构原则与 UI Shell",
+      "items": [
+        {
+          "id": "principle.di-lifetime",
+          "title": "实例生命周期由 DI 封装（宿主/视图/插件）",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework.Wpf/Internal/ViewCompositionFactory.cs"
+            },
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/PluginServiceContainer.cs"
+            }
+          ],
+          "note": ""
+        },
+        {
+          "id": "principle.app-lifecycle",
+          "title": "应用生命周期由接口封装并统一编排",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework.Wpf/WpfApplicationLifecycle.cs"
+            },
+            {
+              "type": "contains",
+              "path": "src/Axinyp.AppFramework.Wpf/WpfApplicationLifecycle.cs",
+              "pattern": "ShutdownAsync"
+            }
+          ],
+          "note": ""
+        },
+        {
+          "id": "principle.mvvm",
+          "title": "界面与业务 MVVM 解耦（ViewModel 只持产品 DTO）",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client/ViewModels/ClientHomeViewModel.cs",
+              "pattern": "IWhiteboardApplicationFacade"
+            },
+            {
+              "type": "file",
+              "path": "src/WhiteBoard.Client.Application.Contracts/IWhiteboardApplicationFacade.cs"
+            }
+          ],
+          "note": "legacy 类型、插件句柄与 WPF 对象不跨越边界。"
+        },
+        {
+          "id": "principle.resources",
+          "title": "资源独立接口装载",
+          "status": "partial",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework.Abstractions/Plugins/IResourceProvider.cs"
+            },
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/PluginResourceProvider.cs"
+            }
+          ],
+          "note": "启动期、运行期均支持插件清单资源，动态命令图标按 key 获取；通用 UI 资源协议和 Process IPC 未实现。"
+        },
+        {
+          "id": "principle.language-neutral",
+          "title": "插件隔离与语言中立",
+          "status": "partial",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/StartupPluginLoadContext.cs"
+            },
+            {
+              "type": "contains",
+              "path": "docs/architecture.md",
+              "pattern": "语言中立未落地"
+            }
+          ],
+          "note": "依赖隔离成立；仅支持 dotnet-inprocess。"
+        },
+        {
+          "id": "principle.a-layer-gate",
+          "title": "A 层程序集不依赖 UI 框架的门禁",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "tests/Axinyp.AppFramework.Tests/ArchitectureBoundaryTests.cs"
+            },
+            {
+              "type": "git",
+              "pattern": "断言 A 层程序集不依赖 UI 框架"
+            }
+          ],
+          "note": "TFM + 测试双约束。"
+        },
+        {
+          "id": "shell.p2-optional",
+          "title": "Axinyp Shell（P2）",
+          "status": "todo",
+          "scope": "future",
+          "optional": true,
+          "evidence": [],
+          "note": "可选目标，当前由正式 Client 主链路承担验证，不阻塞主计划。"
+        }
+      ]
+    },
+    {
+      "id": "client",
+      "title": "正式客户端产品接入",
+      "items": [
+        {
+          "id": "client.workspace",
+          "title": "工作区用例：新建/加页/选页/Undo/Redo",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client.Application.Contracts/IWhiteboardApplicationFacade.cs",
+              "pattern": "CreateNewDocumentAsync"
+            },
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client.Application.Contracts/IWhiteboardApplicationFacade.cs",
+              "pattern": "AddPageAsync"
+            },
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client.Application.Contracts/IWhiteboardApplicationFacade.cs",
+              "pattern": "SelectPageAsync"
+            },
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client.Application.Contracts/IWhiteboardApplicationFacade.cs",
+              "pattern": "UndoAsync"
+            }
+          ],
+          "note": "P3。"
+        },
+        {
+          "id": "client.content-stamp",
+          "title": "ContentStamp 脏判定（排除选页/选择集/history）",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client.LegacyAdapters/LegacyBoardRuntime.cs",
+              "pattern": "ComputeContentStamp"
+            }
+          ],
+          "note": "P3。"
+        },
+        {
+          "id": "client.save-protocol",
+          "title": "保存协议：捕获包与 stamp → 原子写 → 写后复核",
+          "status": "partial",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client.Application.Contracts/IWhiteboardApplicationFacade.cs",
+              "pattern": "CapturePackageSnapshotAsync"
+            },
+            {
+              "type": "contains",
+              "path": "tests/WhiteBoard.Client.Tests/DocumentPersistenceTests.cs",
+              "pattern": "Document_SaveContentReturningToPreviousBaseline_RemainsDirty"
+            },
+            {
+              "type": "contains",
+              "path": "tests/WhiteBoard.Client.Tests/DocumentPersistenceTests.cs",
+              "pattern": "Document_UnverifiedSaveKeepsWrittenStampAsBaseline"
+            }
+          ],
+          "note": "已有原子保存与写后复核；保存期间内容回退或无法复核时的基线处理和回归测试待提交。"
+        },
+        {
+          "id": "client.operation-domain",
+          "title": "ProductOperationCoordinator：FIFO、sequence 与 document generation",
+          "status": "partial",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/WhiteBoard.Client/Application/Operations/ProductOperationCoordinator.cs"
+            },
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client/Application/Operations/ProductOperationCoordinator.cs",
+              "pattern": "WhenIdleAsync"
+            }
+          ],
+          "note": "已有操作队列；关闭前等待操作排空的入口待提交。"
+        },
+        {
+          "id": "client.canvas-preview",
+          "title": "只读画布快照与 ProductCanvasPreview",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/WhiteBoard.Client/Controls/ProductCanvasPreview.cs"
+            },
+            {
+              "type": "contains",
+              "path": "docs/product-runtime-migration.md",
+              "pattern": "P5"
+            }
+          ],
+          "note": "P5；非法内容降级为 placeholder。"
+        },
+        {
+          "id": "client.ink",
+          "title": "命令式笔迹输入",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client.Application.Contracts/IWhiteboardApplicationFacade.cs",
+              "pattern": "CommitStrokeAsync"
+            }
+          ],
+          "note": ""
+        },
+        {
+          "id": "client.erase",
+          "title": "右键拖动擦除",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client.Application.Contracts/IWhiteboardApplicationFacade.cs",
+              "pattern": "EraseAtAsync"
+            }
+          ],
+          "note": ""
+        },
+        {
+          "id": "client.select-transform",
+          "title": "选择、移动、缩放、旋转",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client.Application.Contracts/IWhiteboardApplicationFacade.cs",
+              "pattern": "MoveSelectionAsync"
+            },
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client.Application.Contracts/IWhiteboardApplicationFacade.cs",
+              "pattern": "ResizeSelectionAsync"
+            },
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client.Application.Contracts/IWhiteboardApplicationFacade.cs",
+              "pattern": "RotateSelectionAsync"
+            },
+            {
+              "type": "file",
+              "path": "src/WhiteBoard.Client/Controls/ProductCanvasPreview.Selection.cs"
+            }
+          ],
+          "note": "选择变化不算脏；变换进入 undo history。"
+        },
+        {
+          "id": "client.delete",
+          "title": "删除选中对象",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client.Application.Contracts/IWhiteboardApplicationFacade.cs",
+              "pattern": "DeleteSelectionAsync"
+            }
+          ],
+          "note": ""
+        },
+        {
+          "id": "client.style-toolbar",
+          "title": "笔型/八色板/连续笔宽样式工具栏",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "src/WhiteBoard.Client/ViewModels/PenStyleOptions.cs"
+            }
+          ],
+          "note": "legacy 无改已有对象样式命令，只作用于新笔迹。"
+        },
+        {
+          "id": "client.image",
+          "title": "图片插入（校验、去重、等比居中、自动选中）",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client.Application.Contracts/IWhiteboardApplicationFacade.cs",
+              "pattern": "InsertImageAsync"
+            },
+            {
+              "type": "contains",
+              "path": "tests/WhiteBoard.Client.Tests/ProductInkCommitTests.cs",
+              "pattern": "InsertImage"
+            }
+          ],
+          "note": "含快照回显覆盖选页意图的竞态修复。"
+        },
+        {
+          "id": "client.text",
+          "title": "文本插入（窗口内浮层、估算选择框、自动选中）",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client.Application.Contracts/IWhiteboardApplicationFacade.cs",
+              "pattern": "InsertTextAsync"
+            },
+            {
+              "type": "contains",
+              "path": "tests/WhiteBoard.Client.Tests/ProductInkCommitTests.cs",
+              "pattern": "InsertText"
+            }
+          ],
+          "note": "legacy 无编辑已有文本命令；选择框为启发式估算。"
+        },
+        {
+          "id": "client.close-confirm",
+          "title": "快捷键、标题脏标记、排空后关闭确认与新建/打开未保存确认",
+          "status": "partial",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client/MainWindow.xaml",
+              "pattern": "CloseConfirmOverlay"
+            },
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client/MainWindow.xaml.cs",
+              "pattern": "IsUnsavedAsync"
+            },
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client/ViewModels/DocumentViewModel.cs",
+              "pattern": "IsUnsavedAsync"
+            },
+            {
+              "type": "contains",
+              "path": "src/WhiteBoard.Client/Views/ClientHomeView.xaml",
+              "pattern": "ReplaceConfirmOverlay"
+            },
+            {
+              "type": "file",
+              "path": "tests/WhiteBoard.Client.Tests/MainWindowCloseTests.cs"
+            }
+          ],
+          "note": "已有窗口内关闭确认；操作排空后再判定修改状态、新建或打开前的未保存确认及对应回归测试待提交。"
+        },
+        {
+          "id": "client.manual-regression",
+          "title": "真实鼠标/触控笔交互回归验收",
+          "status": "todo",
+          "scope": "current",
+          "evidence": [],
+          "note": "笔迹、擦除、选择变换、图片与文本插入的真机验收仍待执行。"
+        },
+        {
+          "id": "client.page-management",
+          "title": "页面删除、重命名与重排",
+          "status": "todo",
+          "scope": "future",
+          "evidence": [],
+          "note": "冻结 Session 无对应命令；需扩展 legacy 或文档包络（大阶段，先审批）。"
+        },
+        {
+          "id": "client.recovery",
+          "title": "崩溃恢复与自动保存",
+          "status": "todo",
+          "scope": "future",
+          "evidence": [],
+          "note": "产品迁移路线第 4 步剩余部分。"
+        },
+        {
+          "id": "client.collaboration",
+          "title": "协作",
+          "status": "todo",
+          "scope": "future",
+          "evidence": [],
+          "note": "路线第 5 步；只调用产品用例。"
+        },
+        {
+          "id": "client.ai",
+          "title": "AI 能力接入",
+          "status": "todo",
+          "scope": "future",
+          "evidence": [],
+          "note": "路线第 5 步。"
+        },
+        {
+          "id": "client.mcp",
+          "title": "MCP 工具执行接入",
+          "status": "todo",
+          "scope": "future",
+          "evidence": [],
+          "note": "路线第 5 步；transport 不直接持有领域 Session。"
+        }
+      ]
+    },
+    {
+      "id": "engineering-hygiene",
+      "title": "工程化与文档",
+      "items": [
+        {
+          "id": "eng.dotnet11",
+          "title": ".NET 11 SDK 与依赖包升级",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": "global.json",
+              "pattern": "\"version\":\\s*\"11"
+            },
+            {
+              "type": "git",
+              "pattern": "^chore\\(deps\\): upgrade to .NET 11 SDK"
+            }
+          ],
+          "note": "消除 global.json 与服务端 SDK 不一致。"
+        },
+        {
+          "id": "docs.baseline",
+          "title": "架构、路线图、插件与产品边界文档基线",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "docs/architecture.md"
+            },
+            {
+              "type": "file",
+              "path": "docs/refactor-roadmap.md"
+            },
+            {
+              "type": "file",
+              "path": "docs/plugin-lifecycle-state-machine.md"
+            },
+            {
+              "type": "file",
+              "path": "docs/plugin-system-design.md"
+            },
+            {
+              "type": "file",
+              "path": "docs/product-runtime-migration.md"
+            },
+            {
+              "type": "file",
+              "path": "docs/product-command-editing.md"
+            }
+          ],
+          "note": ""
+        },
+        {
+          "id": "docs.furion-baseline",
+          "title": "Furion 源码审计与 V1.1 演进方案",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "docs/furion-microkernel-source-audit.md"
+            },
+            {
+              "type": "file",
+              "path": "docs/wpf-hosting-furion-evolution-plan.md"
+            }
+          ],
+          "note": "只吸收 Manifest/Scope/ALC；不照搬 Reload 语义。"
+        },
+        {
+          "id": "eng.progress-checklist",
+          "title": "可校验的实施进度清单（本看板）",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "file",
+              "path": "docs/progress/plan.json"
+            },
+            {
+              "type": "file",
+              "path": "tools/progress/status.mjs"
+            },
+            {
+              "type": "file",
+              "path": "PROGRESS.md"
+            },
+            {
+              "type": "contains",
+              "path": "tools/progress/status.mjs",
+              "pattern": "checkMode"
+            }
+          ],
+          "note": "清单项绑定文件/符号/提交证据，脚本实时校验漂移。"
+        }
+      ]
+    }
+  ]
+}

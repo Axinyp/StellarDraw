@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Axinyp.AppFramework.PluginDeploymentProbe</RootNamespace>
+    <AssemblyName>Axinyp.AppFramework.PluginDeploymentProbe</AssemblyName>
+    <NoWarn>$(NoWarn);1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Axinyp.AppFramework\Axinyp.AppFramework.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,299 @@
+Axinyp.AppFramework.Abstractions.Wpf.DialogParameters
+Axinyp.AppFramework.Abstractions.Wpf.DialogParameters.DialogParameters() -> void
+Axinyp.AppFramework.Abstractions.Wpf.DialogResult
+Axinyp.AppFramework.Abstractions.Wpf.DialogResult.<Clone>$() -> Axinyp.AppFramework.Abstractions.Wpf.DialogResult!
+Axinyp.AppFramework.Abstractions.Wpf.DialogResult.Deconstruct(out bool? Result, out object? Payload) -> void
+Axinyp.AppFramework.Abstractions.Wpf.DialogResult.DialogResult(bool? Result, object? Payload = null) -> void
+Axinyp.AppFramework.Abstractions.Wpf.DialogResult.Equals(Axinyp.AppFramework.Abstractions.Wpf.DialogResult? other) -> bool
+Axinyp.AppFramework.Abstractions.Wpf.DialogResult.Payload.get -> object?
+Axinyp.AppFramework.Abstractions.Wpf.DialogResult.Payload.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.DialogResult.Result.get -> bool?
+Axinyp.AppFramework.Abstractions.Wpf.DialogResult.Result.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.IConfirmNavigation
+Axinyp.AppFramework.Abstractions.Wpf.IConfirmNavigation.ConfirmNavigationAsync(Axinyp.AppFramework.Abstractions.Wpf.NavigationContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Axinyp.AppFramework.Abstractions.Wpf.IDialogAware
+Axinyp.AppFramework.Abstractions.Wpf.IDialogAware.CanCloseDialog() -> bool
+Axinyp.AppFramework.Abstractions.Wpf.IDialogAware.OnDialogClosed() -> void
+Axinyp.AppFramework.Abstractions.Wpf.IDialogAware.OnDialogOpened(Axinyp.AppFramework.Abstractions.Wpf.DialogParameters! parameters) -> void
+Axinyp.AppFramework.Abstractions.Wpf.IDialogAware.RequestClose -> System.EventHandler<Axinyp.AppFramework.Abstractions.Wpf.IDialogResult!>?
+Axinyp.AppFramework.Abstractions.Wpf.IDialogResult
+Axinyp.AppFramework.Abstractions.Wpf.IDialogResult.Payload.get -> object?
+Axinyp.AppFramework.Abstractions.Wpf.IDialogResult.Result.get -> bool?
+Axinyp.AppFramework.Abstractions.Wpf.IDialogService
+Axinyp.AppFramework.Abstractions.Wpf.IDialogService.ShowDialogAsync<TViewModel>(System.Windows.Window! owner, Axinyp.AppFramework.Abstractions.Wpf.DialogParameters? parameters = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axinyp.AppFramework.Abstractions.Wpf.IDialogResult!>!
+Axinyp.AppFramework.Abstractions.Wpf.INavigationAware
+Axinyp.AppFramework.Abstractions.Wpf.INavigationAware.OnNavigatedFromAsync(Axinyp.AppFramework.Abstractions.Wpf.NavigationContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Axinyp.AppFramework.Abstractions.Wpf.INavigationAware.OnNavigatedToAsync(Axinyp.AppFramework.Abstractions.Wpf.NavigationContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Axinyp.AppFramework.Abstractions.Wpf.INavigationService
+Axinyp.AppFramework.Abstractions.Wpf.INavigationService.CanGoBack(string! regionName) -> bool
+Axinyp.AppFramework.Abstractions.Wpf.INavigationService.GoBackAsync(string! regionName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axinyp.AppFramework.Abstractions.Wpf.NavigationResult!>!
+Axinyp.AppFramework.Abstractions.Wpf.INavigationService.NavigateAsync(string! regionName, System.Type! viewModelType, object? parameter = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axinyp.AppFramework.Abstractions.Wpf.NavigationResult!>!
+Axinyp.AppFramework.Abstractions.Wpf.INavigationService.NavigateAsync<TViewModel>(string! regionName, object? parameter = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axinyp.AppFramework.Abstractions.Wpf.NavigationResult!>!
+Axinyp.AppFramework.Abstractions.Wpf.IRegion
+Axinyp.AppFramework.Abstractions.Wpf.IRegion.ActiveView.get -> System.Windows.FrameworkElement?
+Axinyp.AppFramework.Abstractions.Wpf.IRegion.ActiveViewModel.get -> object?
+Axinyp.AppFramework.Abstractions.Wpf.IRegion.Name.get -> string!
+Axinyp.AppFramework.Abstractions.Wpf.IRegionManager
+Axinyp.AppFramework.Abstractions.Wpf.IRegionManager.GetRegion(string! name) -> Axinyp.AppFramework.Abstractions.Wpf.IRegion!
+Axinyp.AppFramework.Abstractions.Wpf.IRegionManager.IsRegistered(string! name) -> bool
+Axinyp.AppFramework.Abstractions.Wpf.IRegionManager.RegisterRegion(string! name, System.Windows.Controls.ContentControl! host) -> System.IDisposable!
+Axinyp.AppFramework.Abstractions.Wpf.IUiDispatcher
+Axinyp.AppFramework.Abstractions.Wpf.IUiDispatcher.CheckAccess(System.Windows.Threading.Dispatcher! dispatcher) -> bool
+Axinyp.AppFramework.Abstractions.Wpf.IUiDispatcher.GetApplicationDispatcher() -> System.Windows.Threading.Dispatcher!
+Axinyp.AppFramework.Abstractions.Wpf.IUiDispatcher.InvokeAsync(System.Windows.Threading.Dispatcher! dispatcher, System.Action! action, System.Windows.Threading.DispatcherPriority priority = System.Windows.Threading.DispatcherPriority.Normal) -> System.Threading.Tasks.Task!
+Axinyp.AppFramework.Abstractions.Wpf.IUiDispatcher.InvokeAsync<T>(System.Windows.Threading.Dispatcher! dispatcher, System.Func<System.Threading.Tasks.Task<T>!>! action, System.Windows.Threading.DispatcherPriority priority = System.Windows.Threading.DispatcherPriority.Normal) -> System.Threading.Tasks.Task<T>!
+Axinyp.AppFramework.Abstractions.Wpf.IUiDispatcher.InvokeAsync<T>(System.Windows.Threading.Dispatcher! dispatcher, System.Func<T>! action, System.Windows.Threading.DispatcherPriority priority = System.Windows.Threading.DispatcherPriority.Normal) -> System.Threading.Tasks.Task<T>!
+Axinyp.AppFramework.Abstractions.Wpf.IUiDispatcher.IsShutdown(System.Windows.Threading.Dispatcher! dispatcher) -> bool
+Axinyp.AppFramework.Abstractions.Wpf.IViewLocator
+Axinyp.AppFramework.Abstractions.Wpf.IViewLocator.GetViewType(System.Type! viewModelType) -> System.Type!
+Axinyp.AppFramework.Abstractions.Wpf.IWindowManager
+Axinyp.AppFramework.Abstractions.Wpf.IWindowManager.ShowAsync(object! viewModel, System.Windows.Window? owner = null) -> System.Threading.Tasks.Task<System.Windows.Window!>!
+Axinyp.AppFramework.Abstractions.Wpf.IWindowManager.ShowAsync<TViewModel>(System.Windows.Window? owner = null) -> System.Threading.Tasks.Task<System.Windows.Window!>!
+Axinyp.AppFramework.Abstractions.Wpf.IWindowManager.ShowDialogAsync(object! viewModel, System.Windows.Window! owner) -> System.Threading.Tasks.Task<bool?>!
+Axinyp.AppFramework.Abstractions.Wpf.IWindowManager.ShowDialogAsync<TViewModel>(System.Windows.Window! owner) -> System.Threading.Tasks.Task<bool?>!
+Axinyp.AppFramework.Abstractions.Wpf.NavigationContext
+Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.<Clone>$() -> Axinyp.AppFramework.Abstractions.Wpf.NavigationContext!
+Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.CurrentViewModel.get -> object?
+Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.CurrentViewModel.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.Deconstruct(out string! RegionName, out object? CurrentViewModel, out System.Type? TargetViewModelType, out object? Parameter, out Axinyp.AppFramework.Abstractions.Wpf.NavigationKind Kind) -> void
+Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.Equals(Axinyp.AppFramework.Abstractions.Wpf.NavigationContext? other) -> bool
+Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.Kind.get -> Axinyp.AppFramework.Abstractions.Wpf.NavigationKind
+Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.Kind.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.NavigationContext(string! RegionName, object? CurrentViewModel, System.Type? TargetViewModelType, object? Parameter, Axinyp.AppFramework.Abstractions.Wpf.NavigationKind Kind) -> void
+Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.Parameter.get -> object?
+Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.Parameter.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.RegionName.get -> string!
+Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.RegionName.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.TargetViewModelType.get -> System.Type?
+Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.TargetViewModelType.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind.Cancelled = 1 -> Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind.DispatcherUnavailable = 3 -> Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind.EnteringLifecycle = 5 -> Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind.LeavingLifecycle = 6 -> Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind.NoBackStack = 2 -> Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind.None = 0 -> Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind.Reentrant = 8 -> Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind.Unexpected = 7 -> Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind.ViewComposition = 4 -> Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.NavigationKind
+Axinyp.AppFramework.Abstractions.Wpf.NavigationKind.Back = 1 -> Axinyp.AppFramework.Abstractions.Wpf.NavigationKind
+Axinyp.AppFramework.Abstractions.Wpf.NavigationKind.Forward = 0 -> Axinyp.AppFramework.Abstractions.Wpf.NavigationKind
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.<Clone>$() -> Axinyp.AppFramework.Abstractions.Wpf.NavigationResult!
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.Cancelled.get -> bool
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.Cancelled.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.Deconstruct(out bool Succeeded, out bool Cancelled, out string? ErrorMessage) -> void
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.DiagnosticCode.get -> string?
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.DiagnosticCode.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.Equals(Axinyp.AppFramework.Abstractions.Wpf.NavigationResult? other) -> bool
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.ErrorMessage.get -> string?
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.ErrorMessage.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.EventId.get -> int?
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.EventId.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.ExceptionType.get -> string?
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.ExceptionType.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.FailureKind.get -> Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.FailureKind.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.NavigationResult(bool Succeeded, bool Cancelled = false, string? ErrorMessage = null) -> void
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.Succeeded.get -> bool
+Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.Succeeded.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.IWpfUiContributionCatalog
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.IWpfUiContributionCatalog.Commands.get -> System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution!>!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.IWpfUiContributionCatalog.Failures.get -> System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure!>!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.IWpfUiContributionCatalog.NavigationPages.get -> System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution!>!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.IWpfUiContributionCatalog.SettingsPages.get -> System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution!>!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.IWpfUiContributionProvider
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.IWpfUiContributionProvider.GetContributions() -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.<Clone>$() -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.CommandType.get -> System.Type!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.CommandType.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.Deconstruct(out string! Id, out string! DisplayName, out System.Type! CommandType, out Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandPlacement Placement, out string? MenuPath, out string? Toolbar, out int Order, out string? IconKey) -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.DisplayName.get -> string!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.DisplayName.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.Equals(Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution? other) -> bool
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.IconKey.get -> string?
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.IconKey.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.Id.get -> string!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.Id.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.MenuPath.get -> string?
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.MenuPath.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.Order.get -> int
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.Order.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.Placement.get -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandPlacement
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.Placement.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.Toolbar.get -> string?
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.Toolbar.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.WpfCommandContribution(string! Id, string! DisplayName, System.Type! CommandType, Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandPlacement Placement, string? MenuPath = null, string? Toolbar = null, int Order = 0, string? IconKey = null) -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandPlacement
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandPlacement.Menu = 1 -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandPlacement
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandPlacement.MenuAndToolbar = Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandPlacement.Menu | Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandPlacement.Toolbar -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandPlacement
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandPlacement.None = 0 -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandPlacement
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandPlacement.Toolbar = 2 -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandPlacement
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.<Clone>$() -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.Deconstruct(out string! Id, out string! DisplayName, out string! RegionName, out System.Type! ViewModelType, out int Order, out string? IconKey) -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.DisplayName.get -> string!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.DisplayName.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.Equals(Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution? other) -> bool
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.IconKey.get -> string?
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.IconKey.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.Id.get -> string!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.Id.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.Order.get -> int
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.Order.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.RegionName.get -> string!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.RegionName.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.ViewModelType.get -> System.Type!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.ViewModelType.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.WpfNavigationPageContribution(string! Id, string! DisplayName, string! RegionName, System.Type! ViewModelType, int Order = 0, string? IconKey = null) -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.<Clone>$() -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.Category.get -> string!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.Category.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.Deconstruct(out string! Id, out string! DisplayName, out System.Type! ViewModelType, out string! Category, out int Order, out string? IconKey) -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.DisplayName.get -> string!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.DisplayName.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.Equals(Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution? other) -> bool
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.IconKey.get -> string?
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.IconKey.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.Id.get -> string!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.Id.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.Order.get -> int
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.Order.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.ViewModelType.get -> System.Type!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.ViewModelType.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.WpfSettingsPageContribution(string! Id, string! DisplayName, System.Type! ViewModelType, string! Category = "General", int Order = 0, string? IconKey = null) -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.<Clone>$() -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.ContributionId.get -> string?
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.ContributionId.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.ContributionKind.get -> string?
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.ContributionKind.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.Deconstruct(out string! SourceModuleId, out System.Type! ProviderType, out Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailureKind Kind, out string! Message) -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.DiagnosticCode.get -> string!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.Equals(Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure? other) -> bool
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.EventId.get -> int
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.ExceptionType.get -> string?
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.ExceptionType.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.Kind.get -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.Kind.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.Message.get -> string!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.Message.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.ProviderType.get -> System.Type!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.ProviderType.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.SourceModuleId.get -> string!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.SourceModuleId.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.WpfUiContributionFailure(string! SourceModuleId, System.Type! ProviderType, Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailureKind Kind, string! Message) -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailureKind.DuplicateContributionId = 4 -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailureKind.InvalidContribution = 3 -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailureKind.MissingModule = 0 -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailureKind.ProviderActivationFailed = 1 -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailureKind.ProviderExecutionFailed = 2 -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailureKind
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions.<Clone>$() -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions.Commands.get -> System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution!>!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions.Commands.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions.Equals(Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions? other) -> bool
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions.NavigationPages.get -> System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution!>!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions.NavigationPages.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions.SettingsPages.get -> System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution!>!
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions.SettingsPages.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions.WpfUiContributions() -> void
+Axinyp.AppFramework.Abstractions.Wpf.Themes.IThemeService
+Axinyp.AppFramework.Abstractions.Wpf.Themes.IThemeService.ApplyAsync(string! themeId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Axinyp.AppFramework.Abstractions.Wpf.Themes.IThemeService.CurrentTheme.get -> Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor!
+Axinyp.AppFramework.Abstractions.Wpf.Themes.IThemeService.ThemeChanged -> System.EventHandler?
+Axinyp.AppFramework.Abstractions.Wpf.Themes.IThemeService.Themes.get -> System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor!>!
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor.<Clone>$() -> Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor!
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor.Deconstruct(out string! Id, out string! DisplayName, out System.Uri! ResourceUri, out bool IsDefault) -> void
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor.DisplayName.get -> string!
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor.DisplayName.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor.Equals(Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor? other) -> bool
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor.Id.get -> string!
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor.Id.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor.IsDefault.get -> bool
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor.IsDefault.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor.ResourceUri.get -> System.Uri!
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor.ResourceUri.init -> void
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor.ThemeDescriptor(string! Id, string! DisplayName, System.Uri! ResourceUri, bool IsDefault = false) -> void
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeOptions
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeOptions.SettingsKey.get -> string!
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeOptions.SettingsKey.set -> void
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeOptions.ThemeOptions() -> void
+Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeOptions.Themes.get -> System.Collections.Generic.IList<Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor!>!
+Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds
+override Axinyp.AppFramework.Abstractions.Wpf.DialogResult.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Wpf.DialogResult.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Wpf.DialogResult.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor.ToString() -> string!
+static Axinyp.AppFramework.Abstractions.Wpf.DialogResult.Cancel(object? payload = null) -> Axinyp.AppFramework.Abstractions.Wpf.DialogResult!
+static Axinyp.AppFramework.Abstractions.Wpf.DialogResult.Ok(object? payload = null) -> Axinyp.AppFramework.Abstractions.Wpf.DialogResult!
+static Axinyp.AppFramework.Abstractions.Wpf.DialogResult.operator !=(Axinyp.AppFramework.Abstractions.Wpf.DialogResult? left, Axinyp.AppFramework.Abstractions.Wpf.DialogResult? right) -> bool
+static Axinyp.AppFramework.Abstractions.Wpf.DialogResult.operator ==(Axinyp.AppFramework.Abstractions.Wpf.DialogResult? left, Axinyp.AppFramework.Abstractions.Wpf.DialogResult? right) -> bool
+static Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.operator !=(Axinyp.AppFramework.Abstractions.Wpf.NavigationContext? left, Axinyp.AppFramework.Abstractions.Wpf.NavigationContext? right) -> bool
+static Axinyp.AppFramework.Abstractions.Wpf.NavigationContext.operator ==(Axinyp.AppFramework.Abstractions.Wpf.NavigationContext? left, Axinyp.AppFramework.Abstractions.Wpf.NavigationContext? right) -> bool
+static Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.CancelledByViewModel.get -> Axinyp.AppFramework.Abstractions.Wpf.NavigationResult!
+static Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.Failed(string! message) -> Axinyp.AppFramework.Abstractions.Wpf.NavigationResult!
+static Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.Failed(string! message, Axinyp.AppFramework.Abstractions.Wpf.NavigationFailureKind failureKind, string! diagnosticCode, string? exceptionType = null, int? eventId = null) -> Axinyp.AppFramework.Abstractions.Wpf.NavigationResult!
+static Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.Success.get -> Axinyp.AppFramework.Abstractions.Wpf.NavigationResult!
+static Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.operator !=(Axinyp.AppFramework.Abstractions.Wpf.NavigationResult? left, Axinyp.AppFramework.Abstractions.Wpf.NavigationResult? right) -> bool
+static Axinyp.AppFramework.Abstractions.Wpf.NavigationResult.operator ==(Axinyp.AppFramework.Abstractions.Wpf.NavigationResult? left, Axinyp.AppFramework.Abstractions.Wpf.NavigationResult? right) -> bool
+static Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.operator !=(Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution? left, Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution? right) -> bool
+static Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution.operator ==(Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution? left, Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfCommandContribution? right) -> bool
+static Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.operator !=(Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution? left, Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution? right) -> bool
+static Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution.operator ==(Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution? left, Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfNavigationPageContribution? right) -> bool
+static Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.operator !=(Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution? left, Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution? right) -> bool
+static Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution.operator ==(Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution? left, Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfSettingsPageContribution? right) -> bool
+static Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.operator !=(Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure? left, Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure? right) -> bool
+static Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure.operator ==(Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure? left, Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributionFailure? right) -> bool
+static Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions.Empty.get -> Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions!
+static Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions.operator !=(Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions? left, Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions? right) -> bool
+static Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions.operator ==(Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions? left, Axinyp.AppFramework.Abstractions.Wpf.Plugins.WpfUiContributions? right) -> bool
+static Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor.operator !=(Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor? left, Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor? right) -> bool
+static Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor.operator ==(Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor? left, Axinyp.AppFramework.Abstractions.Wpf.Themes.ThemeDescriptor? right) -> bool
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.ApplicationCloseGuardFailed -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.ApplicationPostStartupFailed -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.ApplicationShutdownCompleted -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.ApplicationShutdownFailed -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.ApplicationShutdownStarting -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.ApplicationStartupCleanupFailed -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.ApplicationStartupFailed -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.DuplicateUiContributionId -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.InvalidUiContribution -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.NavigationBackUnavailable -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.NavigationCancelled -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.NavigationCleanupFailed -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.NavigationFailed -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.NavigationSucceeded -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.ThemeRestoreFailed -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.UiContributionCatalogBuilt -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.UiContributionProviderActivationFailed -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.UiContributionProviderExecutionFailed -> Microsoft.Extensions.Logging.EventId
+static readonly Axinyp.AppFramework.Abstractions.Wpf.WpfHostingEventIds.UiContributionProviderMissingModule -> Microsoft.Extensions.Logging.EventId

@@ -4,7 +4,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Axinyp.AppFramework.Settings;
 
 /// <summary>线程安全的单文件 JSON 偏好存储；以临时文件替换避免半写入损坏。</summary>
-internal sealed class JsonSettingsStore(SettingsStoreOptions options, ILogger<JsonSettingsStore>? logger = null) : ISettingsStore
+internal sealed class JsonSettingsStore(SettingsStoreOptions options, IEnumerable<ISettingsMigration> migrations,
+    ILogger<JsonSettingsStore>? logger = null) : ISettingsStore
 {
     private static readonly EventId SettingsLoadFailed = new(1060, nameof(SettingsLoadFailed));
     private static readonly EventId SettingsQuarantineFailed = new(1061, nameof(SettingsQuarantineFailed));
@@ -13,11 +14,13 @@ internal sealed class JsonSettingsStore(SettingsStoreOptions options, ILogger<Js
     private readonly ILogger _logger = logger ?? NullLogger<JsonSettingsStore>.Instance;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, JsonElement> _values = new(StringComparer.Ordinal);
-    private bool _loaded;
+    private volatile bool _loaded;
+    private readonly int _version = options.SchemaVersion > 0 ? options.SchemaVersion
+        : throw new ArgumentOutOfRangeException(nameof(options), "设置版本必须为正数。");
 
     public async ValueTask<T> GetAsync<T>(string key, T defaultValue, CancellationToken cancellationToken = default)
     {
-        ValidateKey(key); await EnsureLoadedAsync(cancellationToken).ConfigureAwait(false);
+        ValidateKey(key); await EnsureLoadedAsync(cancellationToken, writing: false).ConfigureAwait(false);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -31,7 +34,7 @@ internal sealed class JsonSettingsStore(SettingsStoreOptions options, ILogger<Js
 
     public async ValueTask SetAsync<T>(string key, T value, CancellationToken cancellationToken = default)
     {
-        ValidateKey(key); await EnsureLoadedAsync(cancellationToken).ConfigureAwait(false);
+        ValidateKey(key); await EnsureLoadedAsync(cancellationToken, writing: true).ConfigureAwait(false);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -55,7 +58,7 @@ internal sealed class JsonSettingsStore(SettingsStoreOptions options, ILogger<Js
 
     public async ValueTask<bool> RemoveAsync(string key, CancellationToken cancellationToken = default)
     {
-        ValidateKey(key); await EnsureLoadedAsync(cancellationToken).ConfigureAwait(false);
+        ValidateKey(key); await EnsureLoadedAsync(cancellationToken, writing: true).ConfigureAwait(false);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -75,7 +78,7 @@ internal sealed class JsonSettingsStore(SettingsStoreOptions options, ILogger<Js
         finally { _gate.Release(); }
     }
 
-    private async Task EnsureLoadedAsync(CancellationToken cancellationToken)
+    private async Task EnsureLoadedAsync(CancellationToken cancellationToken, bool writing)
     {
         if (_loaded) return;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -83,26 +86,50 @@ internal sealed class JsonSettingsStore(SettingsStoreOptions options, ILogger<Js
         {
             if (_loaded) return;
             var path = options.GetFilePath();
-            if (File.Exists(path))
+            if (!File.Exists(path)) { _loaded = true; return; }
+            var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            var version = 1;
+            try
             {
-                try
-                {
-                    using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false));
-                    if (document.RootElement.TryGetProperty("values", out var values))
-                        foreach (var item in values.EnumerateObject()) _values[item.Name] = item.Value.Clone();
-                }
-                catch (JsonException)
-                {
-                    QuarantineCorruptFile(path);
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    // 设置文件被锁定（杀软/同步工具）或不可读时降级为内存空存储：
-                    // 用户偏好不可用绝不能沿启动任务把整个宿主启动炸掉。
-                    _logger.LogWarning(SettingsLoadFailed, exception,
-                        "无法读取设置文件，已降级为内存空存储；本次会话的偏好可能无法持久化。");
-                }
+                using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false));
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object) throw new JsonException();
+                if (root.TryGetProperty("schemaVersion", out var schema) &&
+                    (schema.ValueKind != JsonValueKind.Number || !schema.TryGetInt32(out version) || version < 1))
+                    throw new InvalidDataException("无效的设置文件版本。");
+                if (version > _version) throw new InvalidDataException("设置文件来自更高版本，拒绝降级覆盖。");
+                if (!root.TryGetProperty("values", out var items) || items.ValueKind != JsonValueKind.Object)
+                    throw new JsonException();
+                foreach (var item in items.EnumerateObject()) values[item.Name] = item.Value.Clone();
             }
+            catch (JsonException)
+            {
+                QuarantineCorruptFile(path);
+                _loaded = true;
+                return;
+            }
+            catch (Exception exception) when (!writing && exception is IOException or UnauthorizedAccessException)
+            {
+                // 暂时读不到时允许读取默认值，但不能把空数据标为已加载并覆盖原文件。
+                _logger.LogWarning(SettingsLoadFailed, exception, "无法读取设置文件，暂用默认值，下次访问重试。");
+                return;
+            }
+
+            // 仅在完整升级链验证、执行和原子替换全部成功后才发布内存状态。
+            if (version < _version)
+            {
+                var steps = migrations.ToDictionary(step => step.FromVersion);
+                for (var next = version; next < _version; next++)
+                    if (!steps.ContainsKey(next)) throw new InvalidOperationException($"缺少从版本 {next} 开始的设置迁移。");
+                while (version < _version)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    steps[version++].Migrate(values);
+                }
+                foreach (var key in values.Keys) ValidateKey(key);
+                await SaveLockedAsync(cancellationToken, values).ConfigureAwait(false);
+            }
+            foreach (var pair in values) _values.Add(pair.Key, pair.Value);
             _loaded = true;
         }
         finally { _gate.Release(); }
@@ -120,7 +147,7 @@ internal sealed class JsonSettingsStore(SettingsStoreOptions options, ILogger<Js
         }
     }
 
-    private async Task SaveLockedAsync(CancellationToken cancellationToken)
+    private async Task SaveLockedAsync(CancellationToken cancellationToken, Dictionary<string, JsonElement>? upgraded = null)
     {
         var path = options.GetFilePath();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -128,7 +155,7 @@ internal sealed class JsonSettingsStore(SettingsStoreOptions options, ILogger<Js
         // GUID 临时名避免多进程共用固定 .tmp 冲突；WriteThrough 确保 rename 前数据真正落盘，
         // 否则断电仍可能留下空文件——这正是原子替换要防的事。
         var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
-        var payload = JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = 1, values = _values });
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = _version, values = upgraded ?? _values });
         try
         {
             await using (var stream = new FileStream(
@@ -139,12 +166,31 @@ internal sealed class JsonSettingsStore(SettingsStoreOptions options, ILogger<Js
                 await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            File.Move(tempPath, path, overwrite: true);
+            await ReplaceFileAsync(tempPath, path, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             if (File.Exists(tempPath))
                 File.Delete(tempPath);
+        }
+    }
+
+    internal static async Task ReplaceFileAsync(string tempPath, string path, CancellationToken cancellationToken)
+    {
+        // Windows 上目标文件被短暂独占时，覆盖式重命名会报访问被拒绝。
+        // 只重试最后的原子替换，不重写内容；持续失败原样上抛，由调用方回滚并清理临时文件。
+        for (var retry = 0; ; retry++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                File.Move(tempPath, path, overwrite: true);
+                return;
+            }
+            catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows() && retry < 3 && File.Exists(path))
+            {
+                await Task.Delay(25 << retry, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 

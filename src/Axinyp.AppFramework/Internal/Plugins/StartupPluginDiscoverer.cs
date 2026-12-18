@@ -20,7 +20,7 @@ internal static class StartupPluginDiscoverer
     private static readonly HashSet<string> AllowedTopLevelFields = new(StringComparer.OrdinalIgnoreCase)
     {
         "Id", "Version", "EntryAssembly", "Dependencies", "Resources",
-        "SchemaVersion", "Runtime", "ProtocolVersion",
+        "SchemaVersion", "Runtime", "ProtocolVersion", "Required",
     };
 
     public static (PluginCatalog Catalog, StartupPluginRuntime Runtime, IReadOnlyList<StartupPluginDiagnostic> Diagnostics)
@@ -44,22 +44,15 @@ internal static class StartupPluginDiscoverer
             {
                 failures.Add(CreateFailure(candidate.Directory, candidate.Manifest.Id,
                     PluginLoadFailureKind.DependencyFailed, "插件的依赖项未能成功加载。",
-                    entryAssembly: candidate.Manifest.EntryAssembly, dependencyId: failedDependency));
+                    entryAssembly: candidate.Manifest.EntryAssembly, dependencyId: failedDependency,
+                    required: candidate.Required));
                 continue;
             }
 
             try { handles.Add(Load(candidate, options.AdditionalSharedAssemblies)); }
             catch (Exception exception)
             {
-                var (kind, message) = exception switch
-                {
-                    PluginEntryAssemblyMissingException => (PluginLoadFailureKind.EntryAssemblyMissing, "插件入口程序集无法加载。"),
-                    PluginModuleDiscoveryException => (PluginLoadFailureKind.ModuleDiscoveryFailed, "无法在入口程序集中发现 IModule 实现。"),
-                    PluginModuleActivationException => (PluginLoadFailureKind.ModuleActivationFailed, "插件模块实例化失败。"),
-                    _ => (PluginLoadFailureKind.AssemblyLoadFailed, "插件入口程序集无法加载。"),
-                };
-                var failure = CreateFailure(candidate.Directory, candidate.Manifest.Id, kind,
-                    message, candidate.Manifest.EntryAssembly, exception: exception);
+                var failure = DescribeLoadFailure(candidate, exception);
                 failures.Add(failure);
                 diagnostics.Add(new StartupPluginDiagnostic(failure, exception));
             }
@@ -70,6 +63,41 @@ internal static class StartupPluginDiscoverer
             new PluginCatalog(descriptors, failures),
             new StartupPluginRuntime(handles),
             diagnostics);
+    }
+
+    /// <summary>
+    /// 运行期沿用启动期清单校验。对同一份已解析清单先执行宿主准入检查，再创建 ALC 和模块实例。
+    /// </summary>
+    public static (StartupPluginLoadHandle? Handle, PluginOperationResult? Failure) LoadSingle(
+        string directory,
+        PluginDiscoveryOptions options,
+        Func<PluginManifest, PluginOperationResult?> validate)
+    {
+        var candidate = ReadCandidate(directory, []);
+        if (candidate.Failure is not null)
+            return (null, Failure(candidate.Failure));
+
+        var rejection = validate(candidate.Manifest!);
+        if (rejection is not null) return (null, rejection);
+
+        try { return (Load(candidate, options.AdditionalSharedAssemblies), null); }
+        catch (Exception exception) { return (null, Failure(DescribeLoadFailure(candidate, exception))); }
+
+        static PluginOperationResult Failure(PluginLoadFailure failure)
+            => new(failure.Id, false, null, "manifest", failure.Metadata?.ExceptionType, failure.Message);
+    }
+
+    private static PluginLoadFailure DescribeLoadFailure(Candidate candidate, Exception exception)
+    {
+        var (kind, message) = exception switch
+        {
+            PluginEntryAssemblyMissingException => (PluginLoadFailureKind.EntryAssemblyMissing, "插件入口程序集无法加载。"),
+            PluginModuleDiscoveryException => (PluginLoadFailureKind.ModuleDiscoveryFailed, "无法在入口程序集中发现 IModule 实现。"),
+            PluginModuleActivationException => (PluginLoadFailureKind.ModuleActivationFailed, "插件模块实例化失败。"),
+            _ => (PluginLoadFailureKind.AssemblyLoadFailed, "插件入口程序集无法加载。"),
+        };
+        return CreateFailure(candidate.Directory, candidate.Manifest!.Id, kind,
+            message, candidate.Manifest.EntryAssembly, exception: exception, required: candidate.Required);
     }
 
     private static List<Candidate> ReadCandidates(
@@ -91,6 +119,7 @@ internal static class StartupPluginDiscoverer
         if (!File.Exists(manifestPath))
             return Candidate.Fail(directory, PluginLoadFailureKind.ManifestMissing, "未找到 plugin.json。");
 
+        var required = true;
         try
         {
             var text = File.ReadAllText(manifestPath);
@@ -99,69 +128,89 @@ internal static class StartupPluginDiscoverer
                 if (document.RootElement.ValueKind != JsonValueKind.Object)
                     return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid, "plugin.json 顶层必须是 JSON 对象。");
 
+                // 清单解析失败时仍尽量尊重显式声明的 required=false：其余字段无效但失败可跳过。
+                required = ReadRequiredFlag(document.RootElement);
+
                 foreach (var property in document.RootElement.EnumerateObject())
                 {
                     if (!AllowedTopLevelFields.Contains(property.Name))
                         return Candidate.Fail(directory, PluginLoadFailureKind.ManifestUnsupported,
-                            $"plugin.json 包含未知顶层字段 '{property.Name}'。");
+                            $"plugin.json 包含未知顶层字段 '{property.Name}'。", required: required);
                 }
 
                 // schema 必须在按 v1 强类型反序列化之前判定：未来 schema 可能改变既有字段结构，
                 // 先绑定 v1 模型会把「未知 schema」误报成 ManifestInvalid。
                 if (ReadSchemaVersion(document.RootElement) is { } schemaVersion && schemaVersion != 1)
                     return Candidate.Fail(directory, PluginLoadFailureKind.ManifestUnsupported,
-                        $"不支持 schemaVersion {schemaVersion}。");
+                        $"不支持 schemaVersion {schemaVersion}。", required: required);
             }
 
             var manifest = JsonSerializer.Deserialize<PluginManifest>(text, JsonOptions);
             if (manifest is null || string.IsNullOrWhiteSpace(manifest.Id) || string.IsNullOrWhiteSpace(manifest.Version)
                 || string.IsNullOrWhiteSpace(manifest.EntryAssembly))
-                return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid, "plugin.json 缺少 Id、Version 或 EntryAssembly。");
+                return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid,
+                    "plugin.json 缺少 Id、Version 或 EntryAssembly。", required: required);
+            required = manifest.Required;
             if (string.IsNullOrWhiteSpace(manifest.Runtime))
                 return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid,
-                    "runtime 不能为空。", manifest.Id, manifest.EntryAssembly);
+                    "runtime 不能为空。", manifest.Id, manifest.EntryAssembly, required);
             if (!string.Equals(manifest.Runtime.Trim(), PluginManifest.DotNetInProcessRuntime, StringComparison.OrdinalIgnoreCase))
                 return Candidate.Fail(directory, PluginLoadFailureKind.ManifestUnsupported,
-                    $"runtime 必须是 {PluginManifest.DotNetInProcessRuntime}。", manifest.Id, manifest.EntryAssembly);
+                    $"runtime 必须是 {PluginManifest.DotNetInProcessRuntime}。", manifest.Id, manifest.EntryAssembly, required);
             if (manifest.ProtocolVersion is { } protocolVersion && protocolVersion < 1)
                 return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid,
-                    "protocolVersion 必须是正整数。", manifest.Id, manifest.EntryAssembly);
+                    "protocolVersion 必须是正整数。", manifest.Id, manifest.EntryAssembly, required);
             if (Path.IsPathRooted(manifest.EntryAssembly) || manifest.EntryAssembly.Contains("..")
                 || !string.Equals(Path.GetExtension(manifest.EntryAssembly), ".dll", StringComparison.OrdinalIgnoreCase))
-                return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid, "EntryAssembly 必须是插件目录内的 .dll 文件。", manifest.Id, manifest.EntryAssembly);
+                return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid,
+                    "EntryAssembly 必须是插件目录内的 .dll 文件。", manifest.Id, manifest.EntryAssembly, required);
 
             var assemblyPath = Path.GetFullPath(Path.Combine(directory, manifest.EntryAssembly));
             var root = Path.GetFullPath(directory) + Path.DirectorySeparatorChar;
             if (!assemblyPath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid, "EntryAssembly 越出了插件目录。", manifest.Id, manifest.EntryAssembly);
+                return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid,
+                    "EntryAssembly 越出了插件目录。", manifest.Id, manifest.EntryAssembly, required);
             if (manifest.Dependencies is null || manifest.Dependencies.Any(string.IsNullOrWhiteSpace)
                 || manifest.Dependencies.Contains(manifest.Id, StringComparer.OrdinalIgnoreCase))
-                return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid, "Dependencies 包含空值或自依赖。", manifest.Id, manifest.EntryAssembly);
+                return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid,
+                    "Dependencies 包含空值或自依赖。", manifest.Id, manifest.EntryAssembly, required);
 
             if (!TryReadResources(directory, manifest, out var resources, out var resourceError))
-                return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid, resourceError!, manifest.Id, manifest.EntryAssembly);
+                return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid, resourceError!,
+                    manifest.Id, manifest.EntryAssembly, required);
 
-            return new Candidate(directory, assemblyPath, manifest, null, resources);
+            return new Candidate(directory, assemblyPath, manifest, null, resources, required);
         }
         catch (JsonException exception)
         {
             // JsonReaderException 等派生类型是实现细节：公共诊断统一归到 JsonException，原始异常保留为内部异常。
             var normalized = new JsonException("plugin.json 格式无效。", exception);
             var failure = CreateFailure(directory, null, PluginLoadFailureKind.ManifestInvalid,
-                "plugin.json 格式无效。", exception: normalized);
+                "plugin.json 格式无效。", exception: normalized, required: required);
             diagnostics.Add(new StartupPluginDiagnostic(failure, normalized));
             return new Candidate(directory, "", null, failure,
-                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), required);
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {
             // 合法 JSON 里仍可能带非法路径字符；只拒绝该插件，不能让异常中断其余插件的发现。
             var failure = CreateFailure(directory, null, PluginLoadFailureKind.ManifestInvalid,
-                "plugin.json 包含非法的文件路径。", exception: exception);
+                "plugin.json 包含非法的文件路径。", exception: exception, required: required);
             diagnostics.Add(new StartupPluginDiagnostic(failure, exception));
             return new Candidate(directory, "", null, failure,
-                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), required);
         }
+    }
+
+    private static bool ReadRequiredFlag(JsonElement root)
+    {
+        foreach (var property in root.EnumerateObject())
+        {
+            if (string.Equals(property.Name, "required", StringComparison.OrdinalIgnoreCase))
+                return property.Value.ValueKind != JsonValueKind.False;
+        }
+
+        return true;
     }
 
     private static int? ReadSchemaVersion(JsonElement root)
@@ -321,7 +370,8 @@ internal static class StartupPluginDiscoverer
         {
             foreach (var candidate in group)
                 failures.Add(CreateFailure(candidate.Directory, candidate.Manifest!.Id,
-                    PluginLoadFailureKind.DuplicatePluginId, "插件 Id 重复。", candidate.Manifest.EntryAssembly));
+                    PluginLoadFailureKind.DuplicatePluginId, "插件 Id 重复。", candidate.Manifest.EntryAssembly,
+                    required: candidate.Required));
             candidates.RemoveAll(candidate => group.Contains(candidate));
         }
     }
@@ -335,7 +385,7 @@ internal static class StartupPluginDiscoverer
             if (missing is null) continue;
             failures.Add(CreateFailure(candidate.Directory, candidate.Manifest.Id,
                 PluginLoadFailureKind.MissingDependency, $"缺少插件依赖 '{missing}'。",
-                candidate.Manifest.EntryAssembly, missing));
+                candidate.Manifest.EntryAssembly, missing, required: candidate.Required));
             candidates.Remove(candidate);
         }
 
@@ -352,7 +402,7 @@ internal static class StartupPluginDiscoverer
             if (!visiting.Add(id))
             {
                 failures.Add(CreateFailure(candidate.Directory, id, PluginLoadFailureKind.DependencyCycle,
-                    "检测到插件依赖循环。", candidate.Manifest.EntryAssembly));
+                    "检测到插件依赖循环。", candidate.Manifest.EntryAssembly, required: candidate.Required));
                 return;
             }
 
@@ -405,11 +455,12 @@ internal static class StartupPluginDiscoverer
             }
 
             var descriptor = new PluginDescriptor(candidate.Manifest!.Id, candidate.Manifest.Version, candidate.Directory,
-                candidate.Manifest.EntryAssembly, candidate.Manifest.Dependencies,
-                modules.Select(module => module.GetType().FullName ?? module.GetType().Name).ToList())
+                candidate.Manifest.EntryAssembly, candidate.Manifest.Dependencies.ToList().AsReadOnly(),
+                modules.Select(module => module.GetType().FullName ?? module.GetType().Name).ToList().AsReadOnly())
             {
                 Runtime = PluginManifest.DotNetInProcessRuntime,
                 ProtocolVersion = candidate.Manifest.ProtocolVersion,
+                Required = candidate.Manifest.Required,
             };
             var handle = new StartupPluginLoadHandle(descriptor, context, modules,
                 new PluginLifecycleStateMachine(candidate.Manifest.Id));
@@ -427,9 +478,11 @@ internal static class StartupPluginDiscoverer
         string message,
         string? entryAssembly = null,
         string? dependencyId = null,
-        Exception? exception = null)
+        Exception? exception = null,
+        bool required = true)
         => new PluginLoadFailure(directory, id, kind, message)
         {
+            Required = required,
             Metadata = new PluginLoadFailureMetadata(
                 $"plugin.discovery.{kind}",
                 PluginDiscoveryEventIds.DiscoveryFailure.Id,
@@ -451,15 +504,17 @@ internal static class StartupPluginDiscoverer
         string AssemblyPath,
         PluginManifest? Manifest,
         PluginLoadFailure? Failure,
-        IReadOnlyDictionary<string, string> Resources)
+        IReadOnlyDictionary<string, string> Resources,
+        bool Required)
     {
         public static Candidate Fail(
             string directory,
             PluginLoadFailureKind kind,
             string message,
             string? id = null,
-            string? entryAssembly = null)
-            => new(directory, "", null, CreateFailure(directory, id, kind, message, entryAssembly),
-                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+            string? entryAssembly = null,
+            bool required = true)
+            => new(directory, "", null, CreateFailure(directory, id, kind, message, entryAssembly, required: required),
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), required);
     }
 }

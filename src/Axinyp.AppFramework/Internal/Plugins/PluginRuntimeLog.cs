@@ -11,6 +11,7 @@ internal static class PluginRuntimeLog
 {
     public const string HostStartFailureCode = "plugin.runtime.host-start-failed";
     public const string ServicesDisposeFailedCode = "plugin.runtime.services-dispose-failed";
+    public const string ResidualReferenceCode = "plugin.runtime.residual-reference";
 
     public static void Loaded(ILogger? logger, PluginDescriptor descriptor)
         => Safe(logger, () => logger!.LogInformation(
@@ -60,6 +61,17 @@ internal static class PluginRuntimeLog
             exceptionType));
 
     /// <summary>
+    /// 可选插件在装配阶段失败后被跳过：记录 ID、阶段与异常类型，宿主继续启动。
+    /// </summary>
+    public static void AssemblySkipped(ILogger? logger, PluginDescriptor descriptor, string stage, string exceptionType)
+        => Safe(logger, () => logger!.LogWarning(
+            PluginRuntimeEventIds.PluginFaulted,
+            "启动期可选插件装配失败已跳过 {PluginId}（Stage={Stage}; ExceptionType={ExceptionType}，plugin.runtime.optional-failure）。",
+            descriptor.Id,
+            stage,
+            exceptionType));
+
+    /// <summary>
     /// 插件服务容器释放失败：不影响 Disposed 迁移与 ALC 卸载，只记录稳定诊断代码与异常类型。
     /// </summary>
     public static void ServicesDisposeFailed(ILogger? logger, PluginDescriptor descriptor, string? exceptionType)
@@ -79,7 +91,17 @@ internal static class PluginRuntimeLog
             exceptionType,
             HostStartFailureCode));
 
-    private static void Safe(ILogger? logger, Action log)
+    /// <summary>
+    /// 卸载后受控 GC 仍检测到弱引用存活（1048）：只记录插件 ID 与稳定诊断代码。
+    /// </summary>
+    public static void ResidualReference(ILogger? logger, PluginDescriptor descriptor)
+        => Safe(logger, () => logger!.LogWarning(
+            PluginRuntimeEventIds.PluginResidualReference,
+            "运行期插件卸载后仍检测到残留引用 {PluginId}（{DiagnosticCode}）。",
+            descriptor.Id,
+            ResidualReferenceCode));
+
+    public static void Safe(ILogger? logger, Action log)
     {
         if (logger is null) return;
         try { log(); }

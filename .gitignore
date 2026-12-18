@@ -1,5 +1,6 @@
 bin/
 obj/
+artifacts/verify/
 .vs/
 TestResults/
 *.user

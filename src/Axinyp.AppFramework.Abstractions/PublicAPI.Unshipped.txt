@@ -1,0 +1,198 @@
+#nullable enable
+Axinyp.AppFramework.Abstractions.Collaboration.AppNotification
+Axinyp.AppFramework.Abstractions.Collaboration.AppNotification.<Clone>$() -> Axinyp.AppFramework.Abstractions.Collaboration.AppNotification!
+Axinyp.AppFramework.Abstractions.Collaboration.AppNotification.AppNotification(string! Message, Axinyp.AppFramework.Abstractions.Collaboration.NotificationLevel Level = Axinyp.AppFramework.Abstractions.Collaboration.NotificationLevel.Information) -> void
+Axinyp.AppFramework.Abstractions.Collaboration.AppNotification.Deconstruct(out string! Message, out Axinyp.AppFramework.Abstractions.Collaboration.NotificationLevel Level) -> void
+Axinyp.AppFramework.Abstractions.Collaboration.AppNotification.Equals(Axinyp.AppFramework.Abstractions.Collaboration.AppNotification? other) -> bool
+Axinyp.AppFramework.Abstractions.Collaboration.AppNotification.Level.get -> Axinyp.AppFramework.Abstractions.Collaboration.NotificationLevel
+Axinyp.AppFramework.Abstractions.Collaboration.AppNotification.Level.init -> void
+Axinyp.AppFramework.Abstractions.Collaboration.AppNotification.Message.get -> string!
+Axinyp.AppFramework.Abstractions.Collaboration.AppNotification.Message.init -> void
+Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution
+Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution.<Clone>$() -> Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution!
+Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution.CommandContribution(Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor! Descriptor, string? PluginId) -> void
+Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution.Deconstruct(out Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor! Descriptor, out string? PluginId) -> void
+Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution.Descriptor.get -> Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor!
+Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution.Descriptor.init -> void
+Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution.Equals(Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution? other) -> bool
+Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution.PluginId.get -> string?
+Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution.PluginId.init -> void
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.<Clone>$() -> Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor!
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.CommandDescriptor(string! Id, string! DisplayName, Axinyp.AppFramework.Abstractions.Collaboration.CommandPlacement Placement = Axinyp.AppFramework.Abstractions.Collaboration.CommandPlacement.None, string? Group = null, int Order = 0, string? IconKey = null, Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut? Shortcut = null) -> void
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.Deconstruct(out string! Id, out string! DisplayName, out Axinyp.AppFramework.Abstractions.Collaboration.CommandPlacement Placement, out string? Group, out int Order, out string? IconKey, out Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut? Shortcut) -> void
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.DisplayName.get -> string!
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.DisplayName.init -> void
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.Equals(Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor? other) -> bool
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.Group.get -> string?
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.Group.init -> void
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.IconKey.get -> string?
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.IconKey.init -> void
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.Id.get -> string!
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.Id.init -> void
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.Order.get -> int
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.Order.init -> void
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.Placement.get -> Axinyp.AppFramework.Abstractions.Collaboration.CommandPlacement
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.Placement.init -> void
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.Shortcut.get -> Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut?
+Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.Shortcut.init -> void
+Axinyp.AppFramework.Abstractions.Collaboration.CommandPlacement
+Axinyp.AppFramework.Abstractions.Collaboration.CommandPlacement.Menu = 1 -> Axinyp.AppFramework.Abstractions.Collaboration.CommandPlacement
+Axinyp.AppFramework.Abstractions.Collaboration.CommandPlacement.Navigation = 4 -> Axinyp.AppFramework.Abstractions.Collaboration.CommandPlacement
+Axinyp.AppFramework.Abstractions.Collaboration.CommandPlacement.None = 0 -> Axinyp.AppFramework.Abstractions.Collaboration.CommandPlacement
+Axinyp.AppFramework.Abstractions.Collaboration.CommandPlacement.Settings = 8 -> Axinyp.AppFramework.Abstractions.Collaboration.CommandPlacement
+Axinyp.AppFramework.Abstractions.Collaboration.CommandPlacement.Toolbar = 2 -> Axinyp.AppFramework.Abstractions.Collaboration.CommandPlacement
+Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut
+Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut.<Clone>$() -> Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut!
+Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut.CommandShortcut(string! Key, Axinyp.AppFramework.Abstractions.Collaboration.ShortcutModifiers Modifiers = Axinyp.AppFramework.Abstractions.Collaboration.ShortcutModifiers.Control) -> void
+Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut.Deconstruct(out string! Key, out Axinyp.AppFramework.Abstractions.Collaboration.ShortcutModifiers Modifiers) -> void
+Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut.Equals(Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut? other) -> bool
+Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut.Key.get -> string!
+Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut.Key.init -> void
+Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut.Modifiers.get -> Axinyp.AppFramework.Abstractions.Collaboration.ShortcutModifiers
+Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut.Modifiers.init -> void
+Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest
+Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest.<Clone>$() -> Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest!
+Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest.ConfirmationRequest(string! Title, string! Message) -> void
+Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest.Deconstruct(out string! Title, out string! Message) -> void
+Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest.Equals(Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest? other) -> bool
+Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest.Message.get -> string!
+Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest.Message.init -> void
+Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest.Title.get -> string!
+Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest.Title.init -> void
+Axinyp.AppFramework.Abstractions.Collaboration.IBackgroundTasks
+Axinyp.AppFramework.Abstractions.Collaboration.IBackgroundTasks.Cancel(string! id) -> bool
+Axinyp.AppFramework.Abstractions.Collaboration.IBackgroundTasks.RunAsync(string! id, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>! work, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Axinyp.AppFramework.Abstractions.Collaboration.IBackgroundTasks.Running.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axinyp.AppFramework.Abstractions.Collaboration.ICommandRegistry
+Axinyp.AppFramework.Abstractions.Collaboration.ICommandRegistry.CanExecute(string! id) -> bool
+Axinyp.AppFramework.Abstractions.Collaboration.ICommandRegistry.ExecuteAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Axinyp.AppFramework.Abstractions.Collaboration.ICommandRegistry.FindCommand(Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut! shortcut) -> string?
+Axinyp.AppFramework.Abstractions.Collaboration.ICommandRegistry.GetContributions() -> System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution!>!
+Axinyp.AppFramework.Abstractions.Collaboration.ICommandRegistry.Observe(System.Action! changed) -> System.IDisposable!
+Axinyp.AppFramework.Abstractions.Collaboration.ICommandRegistry.Register(Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor! descriptor, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>! execute, System.Func<bool>? canExecute = null) -> System.IDisposable!
+Axinyp.AppFramework.Abstractions.Collaboration.ICommandRegistry.SetShortcut(string! id, Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut? shortcut) -> void
+Axinyp.AppFramework.Abstractions.Collaboration.IInteractionService
+Axinyp.AppFramework.Abstractions.Collaboration.IInteractionService.ConfirmAsync(Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Axinyp.AppFramework.Abstractions.Collaboration.IInteractionService.NotifyAsync(Axinyp.AppFramework.Abstractions.Collaboration.AppNotification! notification, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Axinyp.AppFramework.Abstractions.Collaboration.IInteractionService.RegisterConfirmation(System.Func<Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest!, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>!>! handler) -> System.IDisposable!
+Axinyp.AppFramework.Abstractions.Collaboration.IMessageBus
+Axinyp.AppFramework.Abstractions.Collaboration.IMessageBus.PublishAsync<T>(T message, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Axinyp.AppFramework.Abstractions.Collaboration.IMessageBus.Subscribe<T>(System.Func<T, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! handler) -> System.IDisposable!
+Axinyp.AppFramework.Abstractions.Collaboration.NotificationLevel
+Axinyp.AppFramework.Abstractions.Collaboration.NotificationLevel.Error = 2 -> Axinyp.AppFramework.Abstractions.Collaboration.NotificationLevel
+Axinyp.AppFramework.Abstractions.Collaboration.NotificationLevel.Information = 0 -> Axinyp.AppFramework.Abstractions.Collaboration.NotificationLevel
+Axinyp.AppFramework.Abstractions.Collaboration.NotificationLevel.Warning = 1 -> Axinyp.AppFramework.Abstractions.Collaboration.NotificationLevel
+Axinyp.AppFramework.Abstractions.Collaboration.ShortcutModifiers
+Axinyp.AppFramework.Abstractions.Collaboration.ShortcutModifiers.Alt = 4 -> Axinyp.AppFramework.Abstractions.Collaboration.ShortcutModifiers
+Axinyp.AppFramework.Abstractions.Collaboration.ShortcutModifiers.Control = 1 -> Axinyp.AppFramework.Abstractions.Collaboration.ShortcutModifiers
+Axinyp.AppFramework.Abstractions.Collaboration.ShortcutModifiers.None = 0 -> Axinyp.AppFramework.Abstractions.Collaboration.ShortcutModifiers
+Axinyp.AppFramework.Abstractions.Collaboration.ShortcutModifiers.Shift = 2 -> Axinyp.AppFramework.Abstractions.Collaboration.ShortcutModifiers
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.<Clone>$() -> Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot!
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.CapturedAtUtc.get -> System.DateTimeOffset
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.CapturedAtUtc.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.Deconstruct(out System.DateTimeOffset CapturedAtUtc, out Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationState State, out Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot! Startup, out System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot!>! Modules, out System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot!>! Plugins, out System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot!>! DiscoveryFailures) -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.DiscoveryFailures.get -> System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot!>!
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.DiscoveryFailures.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.Equals(Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot? other) -> bool
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.FrameworkDiagnosticsSnapshot(System.DateTimeOffset CapturedAtUtc, Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationState State, Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot! Startup, System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot!>! Modules, System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot!>! Plugins, System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot!>! DiscoveryFailures) -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.Modules.get -> System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot!>!
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.Modules.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.Plugins.get -> System.Collections.Generic.IReadOnlyList<Axinyp.AppFramework.Abstractions.Plugins.PluginStateSnapshot!>!
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.Plugins.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.Startup.get -> Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot!
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.Startup.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.State.get -> Axinyp.AppFramework.Abstractions.Lifecycle.ApplicationState
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.State.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot.<Clone>$() -> Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot!
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot.CompletedTaskCount.get -> int
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot.CompletedTaskCount.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot.Deconstruct(out string! Stage, out int CompletedTaskCount, out string? ExceptionType) -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot.Equals(Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot? other) -> bool
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot.ExceptionType.get -> string?
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot.ExceptionType.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot.FrameworkStartupSnapshot(string! Stage, int CompletedTaskCount, string? ExceptionType) -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot.Stage.get -> string!
+Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot.Stage.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.IFrameworkDiagnostics
+Axinyp.AppFramework.Abstractions.Diagnostics.IFrameworkDiagnostics.Capture() -> Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot!
+Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot
+Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot.<Clone>$() -> Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot!
+Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot.Deconstruct(out string! Id, out string! ModuleType, out System.Collections.Generic.IReadOnlyList<string!>! Dependencies) -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot.Dependencies.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot.Dependencies.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot.Equals(Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot? other) -> bool
+Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot.Id.get -> string!
+Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot.Id.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot.ModuleDiagnosticsSnapshot(string! Id, string! ModuleType, System.Collections.Generic.IReadOnlyList<string!>! Dependencies) -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot.ModuleType.get -> string!
+Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot.ModuleType.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot
+Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.<Clone>$() -> Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot!
+Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.Deconstruct(out string? PluginId, out Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind Kind, out bool Required, out string? DiagnosticCode, out int? EventId, out string? ExceptionType) -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.DiagnosticCode.get -> string?
+Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.DiagnosticCode.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.Equals(Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot? other) -> bool
+Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.EventId.get -> int?
+Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.EventId.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.ExceptionType.get -> string?
+Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.ExceptionType.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.Kind.get -> Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind
+Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.Kind.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.PluginDiscoveryFailureSnapshot(string? PluginId, Axinyp.AppFramework.Abstractions.Plugins.PluginLoadFailureKind Kind, bool Required, string? DiagnosticCode, int? EventId, string? ExceptionType) -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.PluginId.get -> string?
+Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.PluginId.init -> void
+Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.Required.get -> bool
+Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.Required.init -> void
+Axinyp.AppFramework.Abstractions.Settings.ISettingsMigration
+Axinyp.AppFramework.Abstractions.Settings.ISettingsMigration.FromVersion.get -> int
+Axinyp.AppFramework.Abstractions.Settings.ISettingsMigration.Migrate(System.Collections.Generic.IDictionary<string!, System.Text.Json.JsonElement>! values) -> void
+Axinyp.AppFramework.Abstractions.Settings.SettingsStoreOptions.SchemaVersion.get -> int
+Axinyp.AppFramework.Abstractions.Settings.SettingsStoreOptions.SchemaVersion.set -> void
+override Axinyp.AppFramework.Abstractions.Collaboration.AppNotification.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Collaboration.AppNotification.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Collaboration.AppNotification.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot.ToString() -> string!
+override Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.Equals(object? obj) -> bool
+override Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.GetHashCode() -> int
+override Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.ToString() -> string!
+static Axinyp.AppFramework.Abstractions.Collaboration.AppNotification.operator !=(Axinyp.AppFramework.Abstractions.Collaboration.AppNotification? left, Axinyp.AppFramework.Abstractions.Collaboration.AppNotification? right) -> bool
+static Axinyp.AppFramework.Abstractions.Collaboration.AppNotification.operator ==(Axinyp.AppFramework.Abstractions.Collaboration.AppNotification? left, Axinyp.AppFramework.Abstractions.Collaboration.AppNotification? right) -> bool
+static Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution.operator !=(Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution? left, Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution? right) -> bool
+static Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution.operator ==(Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution? left, Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution? right) -> bool
+static Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.operator !=(Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor? left, Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor? right) -> bool
+static Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor.operator ==(Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor? left, Axinyp.AppFramework.Abstractions.Collaboration.CommandDescriptor? right) -> bool
+static Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut.operator !=(Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut? left, Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut? right) -> bool
+static Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut.operator ==(Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut? left, Axinyp.AppFramework.Abstractions.Collaboration.CommandShortcut? right) -> bool
+static Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest.operator !=(Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest? left, Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest? right) -> bool
+static Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest.operator ==(Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest? left, Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest? right) -> bool
+static Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.operator !=(Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot? left, Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot? right) -> bool
+static Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot.operator ==(Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot? left, Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkDiagnosticsSnapshot? right) -> bool
+static Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot.operator !=(Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot? left, Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot? right) -> bool
+static Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot.operator ==(Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot? left, Axinyp.AppFramework.Abstractions.Diagnostics.FrameworkStartupSnapshot? right) -> bool
+static Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot.operator !=(Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot? left, Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot? right) -> bool
+static Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot.operator ==(Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot? left, Axinyp.AppFramework.Abstractions.Diagnostics.ModuleDiagnosticsSnapshot? right) -> bool
+static Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.operator !=(Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot? left, Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot? right) -> bool
+static Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot.operator ==(Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot? left, Axinyp.AppFramework.Abstractions.Diagnostics.PluginDiscoveryFailureSnapshot? right) -> bool

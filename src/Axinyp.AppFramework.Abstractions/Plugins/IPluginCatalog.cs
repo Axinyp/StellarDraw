@@ -1,10 +1,10 @@
 namespace Axinyp.AppFramework.Abstractions.Plugins;
 
-/// <summary>启动期插件目录的只读发现结果。</summary>
+/// <summary>启动期插件及成功激活的运行期插件的只读目录。</summary>
 public interface IPluginCatalog
 {
     /// <summary>
-    /// 成功发现并通过依赖校验的插件集合。
+    /// 启动期接受的插件与运行期已激活的插件集合；运行期装卸后获取新快照。
     /// </summary>
     IReadOnlyList<PluginDescriptor> Plugins { get; }
 

@@ -120,7 +120,7 @@ CI 必须持续运行 `legacy/StellarDraw.Legacy.slnx` 的全部测试，保证�
 1. `Axinyp.AppFramework.slnx` 的独立 restore、build、test；
 2. Release pack 后由 `consumer-smoke` 在本地包源 clean restore/build；
 3. 对公开 API、插件加载或 WPF 生命周期改动补充框架级测试与文档；
-4. `StellarDraw.Axinyp.Spike.Tests` 的默认回归验证参数边界、Shell 激活和共享 compatibility host；标记为 `LegacyCompatibility` 的测试必须由 CI 单独构建受信 legacy artifact 后运行，并通过 `STELLARDRAW_TRUSTED_LEGACY_PLUGIN` 注入绝对 DLL 路径。未提供该变量时，该 smoke 不加载任何 artifact；它不能让 Axinyp solution 或公共包依赖冻结插件；
+4. `StellarDraw.Axinyp.Spike.Tests` 的默认回归验证参数边界、Shell 激活和共享 compatibility host；标记为 `LegacyCompatibility` 的测试必须由 CI 单独 `dotnet publish` 受信 legacy artifact 后运行，并通过 `STELLARDRAW_TRUSTED_LEGACY_PLUGIN` 注入绝对 DLL 路径。未提供该变量时，该 smoke 不加载任何 artifact；它不能让 Axinyp solution 或公共包依赖冻结插件；发布形态（`deps.json` + 完整依赖闭包）由 `tools/verify/trusted-artifact.sh` 覆盖；
 5. 新 consumer 仅使用 `PackageReference`，不能通过源码 `ProjectReference` 掩盖包边界问题；
 6. 对大于 30 行的改动执行变更、质量与安全检查。
 

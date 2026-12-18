@@ -10,6 +10,12 @@
 - **阅读顺序**：先读本文件和 `docs/development-boundaries.md`，再进入目标模块的 `CLAUDE.md`；模块文档中的边界约束优先于通用说明。
 - **机器索引**：`.claude/index.json`（模块路径、入口、测试与已知缺口）。
 
+### 实施进度看板
+
+- `PROGRESS.md` 由 `docs/progress/plan.json` 生成，是唯一的进度事实源；不要手改 `PROGRESS.md`。
+- 每个阶段提交前更新 `plan.json` 中对应项的状态与证据（文件/符号/提交主题），再运行 `node tools/progress/status.mjs --write`；漂移告警必须为 0。
+- `node tools/progress/status.mjs --strict` 在存在漂移告警时返回非零；`--check` 校验 `PROGRESS.md` 是否与 `plan.json` 渲染结果一致（忽略生成时间等易变行），两者可组合用于本地或 CI 校验。
+
 ### 架构导航
 
 ```mermaid

@@ -186,7 +186,7 @@ public sealed class PluginResourceTests : IDisposable
         var directory = Path.Combine(_root, "invalid-entry");
         Directory.CreateDirectory(directory);
         File.WriteAllText(Path.Combine(directory, "plugin.json"),
-            """{ "Id": "sample.invalid-entry", "Version": "1.0.0", "EntryAssembly": "sample\u0000.dll" }""");
+            """{ "Id": "sample.invalid-entry", "Version": "1.0.0", "EntryAssembly": "sample\u0000.dll", "Required": false }""");
 
         var failure = BuildAndGetSingleFailure();
 
@@ -341,7 +341,7 @@ public sealed class PluginResourceTests : IDisposable
 
         var suffix = resourcesJson is null ? string.Empty : $", \"Resources\": {resourcesJson}";
         File.WriteAllText(Path.Combine(directory, "plugin.json"),
-            $"{{ \"Id\": \"{id}\", \"Version\": \"1.0.0\", \"EntryAssembly\": \"sample.dll\"{suffix} }}");
+            $"{{ \"Id\": \"{id}\", \"Version\": \"1.0.0\", \"EntryAssembly\": \"sample.dll\", \"Required\": false{suffix} }}");
         return directory;
     }
 

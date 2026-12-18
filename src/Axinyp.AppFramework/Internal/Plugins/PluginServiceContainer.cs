@@ -26,7 +26,7 @@ internal interface IPluginModuleContainer
 /// 插件模块的 <c>ConfigureServices</c> 写入本容器的独立集合而不是宿主根集合，
 /// 因此插件服务无法从 <c>host.Services</c> 解析，插件之间也互不可见。
 /// </summary>
-internal sealed class PluginModuleContainer : IPluginModuleContainer
+internal sealed class PluginModuleContainer(string pluginId) : IPluginModuleContainer
 {
     private readonly ServiceCollection _services = new();
     private int _built;
@@ -58,20 +58,41 @@ internal sealed class PluginModuleContainer : IPluginModuleContainer
         _services.AddSingleton(hostServices.GetRequiredService<IHostEnvironment>());
         _services.AddSingleton(hostServices.GetRequiredService<IHostApplicationLifetime>());
 
-        return new PluginServiceContainer(_services.BuildServiceProvider(
-            new ServiceProviderOptions { ValidateOnBuild = true }));
+        var scope = hostServices.GetRequiredService<CollaborationHub>().Create(pluginId);
+        try
+        {
+            // 向每个容器注入专属门面而非宿主实例；由包装器先排空回调再释放 DI。
+            _services.AddSingleton<IMessageBus>(scope);
+            _services.AddSingleton<ICommandRegistry>(scope);
+            _services.AddSingleton<IInteractionService>(scope);
+            _services.AddSingleton<IBackgroundTasks>(scope);
+            return new PluginServiceContainer(_services.BuildServiceProvider(
+                new ServiceProviderOptions { ValidateOnBuild = true }), scope);
+        }
+        catch
+        {
+            scope.CloseAsync().GetAwaiter().GetResult();
+            throw;
+        }
     }
 
     private static bool IsHostOwnedContract(Type serviceType)
         => serviceType == typeof(ILoggerFactory)
+            || serviceType == typeof(IMessageBus)
+            || serviceType == typeof(ICommandRegistry)
+            || serviceType == typeof(IInteractionService)
+            || serviceType == typeof(IBackgroundTasks)
             || serviceType == typeof(IConfiguration)
             || serviceType == typeof(IHostEnvironment)
             || serviceType == typeof(IHostApplicationLifetime)
             || (serviceType.IsGenericType && serviceType.GetGenericTypeDefinition() == typeof(ILogger<>));
 }
 
-internal sealed class PluginServiceContainer(ServiceProvider provider) : IPluginServiceContainer, IKeyedServiceProvider
+internal sealed class PluginServiceContainer(ServiceProvider provider, CollaborationScope scope) : IPluginServiceContainer, IKeyedServiceProvider
 {
+    internal void Activate() => scope.Activate();
+    internal Task DeactivateAsync() => scope.CloseAsync();
+
     public object? GetService(Type serviceType) => provider.GetService(serviceType);
 
     public object? GetKeyedService(Type serviceType, object? serviceKey)
@@ -91,7 +112,11 @@ internal sealed class PluginServiceContainer(ServiceProvider provider) : IPlugin
     /// 本入口只服务非 UI 线程上的同步释放调用。
     /// </para>
     /// </summary>
-    public void Dispose() => provider.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
 
-    public ValueTask DisposeAsync() => provider.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await DeactivateAsync().ConfigureAwait(false);
+        await provider.DisposeAsync().ConfigureAwait(false);
+    }
 }

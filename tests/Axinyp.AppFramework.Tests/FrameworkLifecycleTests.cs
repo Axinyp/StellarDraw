@@ -1,3 +1,4 @@
+using Axinyp.AppFramework.Abstractions.Diagnostics;
 namespace Axinyp.AppFramework.Tests;
 
 public sealed class FrameworkLifecycleTests
@@ -242,6 +243,117 @@ public sealed class FrameworkLifecycleTests
 
         Assert.Equal("Expected startup failure.", exception.Message);
         Assert.Contains("stop:first", events);
+    }
+
+    [Fact]
+    public async Task Diagnostics_CapturesOrderedReadOnlyValuesWithoutStartingModules()
+    {
+        var events = new List<string>();
+        var builder = Host.CreateApplicationBuilder();
+        builder.AddModularHosting().AddModularHosting()
+            .AddModule(new SecondModule(events)).AddModule(new FirstModule(events));
+        using var host = builder.BuildModularHost();
+        var diagnostics = Assert.Single(host.Services.GetServices<IFrameworkDiagnostics>());
+        var before = diagnostics.Capture();
+        Assert.Empty(events);
+        Assert.Equal(ApplicationState.Created, before.State);
+        Assert.Equal(new FrameworkStartupSnapshot("Pending", 0, null), before.Startup);
+        Assert.Equal(TimeSpan.Zero, before.CapturedAtUtc.Offset);
+        Assert.Empty(before.Plugins);
+        Assert.Empty(before.DiscoveryFailures);
+        Assert.Equal([typeof(FirstModule).FullName, typeof(SecondModule).FullName],
+            before.Modules.Select(module => module.ModuleType));
+        var second = before.Modules[1];
+        Assert.Equal(nameof(SecondModule), second.Id);
+        Assert.Equal(typeof(FirstModule).FullName, Assert.Single(second.Dependencies));
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)second.Dependencies).Clear());
+        Assert.Throws<NotSupportedException>(() => ((IList<ModuleDiagnosticsSnapshot>)before.Modules).Clear());
+
+        await host.StartAsync();
+        var running = diagnostics.Capture();
+        await host.StopAsync();
+        var stopped = diagnostics.Capture();
+        Assert.Equal(ApplicationState.Started, running.State);
+        Assert.Equal(new FrameworkStartupSnapshot("Completed", 2, null), running.Startup);
+        Assert.Equal(ApplicationState.Stopped, stopped.State);
+        Assert.Equal(running.Startup, stopped.Startup);
+        Assert.Equal("Pending", before.Startup.Stage);
+    }
+
+    [Theory]
+    [InlineData("Initialize", 0)]
+    [InlineData("StartupTask", 1)]
+    [InlineData("Start", 1)]
+    public async Task Diagnostics_PreservesFailureStageAndCompletedTasksAfterRollback(string stage, int completed)
+    {
+        var events = new List<string>();
+        var builder = Host.CreateApplicationBuilder();
+        IModule failing = stage switch
+        {
+            "Initialize" => new FailingInitializeModule(events),
+            "StartupTask" => new ThrowingTaskModule(events),
+            _ => new FailingStartModule(events),
+        };
+        builder.AddModularHosting().AddModule(new FirstModule(events)).AddModule(failing);
+        using var host = builder.BuildModularHost();
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => host.StartAsync());
+        var report = host.Services.GetRequiredService<IFrameworkDiagnostics>().Capture();
+        Assert.Equal(new FrameworkStartupSnapshot(stage, completed, exception.GetType().FullName), report.Startup);
+        Assert.DoesNotContain(exception.Message, System.Text.Json.JsonSerializer.Serialize(report));
+    }
+
+    [Fact]
+    public async Task Diagnostics_RecordsPreflightFailureBeforeLifecycleStarts()
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.AddModularHosting().AddModule(new FirstModule([]));
+        using var host = builder.Build(); // 刻意绕过 BuildModularHost，触发暂存模块校验。
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.StartAsync());
+        var snapshot = host.Services.GetRequiredService<IFrameworkDiagnostics>().Capture();
+        Assert.Equal(ApplicationState.Created, snapshot.State);
+        Assert.Equal(new FrameworkStartupSnapshot("Initialize", 0, typeof(InvalidOperationException).FullName),
+            snapshot.Startup);
+        Assert.Empty(snapshot.Modules);
+    }
+
+    [Fact]
+    public async Task Diagnostics_WhileTaskIsPending_DoesNotBlockOrReexecuteIt()
+    {
+        var builder = Host.CreateApplicationBuilder().AddModularHosting();
+        var pending = new PendingStartupTask();
+        builder.Services.AddSingleton<IStartupTask>(pending);
+        using var host = builder.BuildModularHost();
+        var diagnostics = host.Services.GetRequiredService<IFrameworkDiagnostics>();
+        var start = host.StartAsync();
+        try
+        {
+            await pending.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var report = await Task.Run(diagnostics.Capture).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(ApplicationState.Starting, report.State);
+            Assert.Equal(new FrameworkStartupSnapshot("StartupTask", 0, null), report.Startup);
+        }
+        finally
+        {
+            pending.Resume.TrySetResult();
+            await start;
+        }
+        Assert.Equal(1, pending.Calls);
+        Assert.Equal(1, diagnostics.Capture().Startup.CompletedTaskCount);
+        await host.StopAsync();
+    }
+
+    private sealed class PendingStartupTask : IStartupTask
+    {
+        internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int Calls { get; private set; }
+
+        public Task ExecuteAsync(CancellationToken cancellationToken)
+        {
+            Calls++;
+            Entered.TrySetResult();
+            return Resume.Task.WaitAsync(cancellationToken);
+        }
     }
 
     private sealed class FirstModule(List<string> events) : TestModule(events, "first")

@@ -47,7 +47,7 @@ public sealed class PluginManifestSchemaTests : IDisposable
     public void Build_RejectsUnsupportedRuntime(string runtime)
     {
         CreateLoadablePluginDirectory("unsupported-runtime", $$"""
-        { "Id": "sample.unsupported", "Version": "1.0.0", "EntryAssembly": "sample.dll", "Runtime": "{{runtime}}" }
+        { "Id": "sample.unsupported", "Version": "1.0.0", "EntryAssembly": "sample.dll", "Required": false, "Runtime": "{{runtime}}" }
         """);
 
         var failure = BuildAndGetSingleFailure();
@@ -61,7 +61,7 @@ public sealed class PluginManifestSchemaTests : IDisposable
     public void Build_RejectsUnknownTopLevelField()
     {
         CreateLoadablePluginDirectory("unknown-field", """
-        { "Id": "sample.unknown", "Version": "1.0.0", "EntryAssembly": "sample.dll", "entryAssebmlyTypo": "x" }
+        { "Id": "sample.unknown", "Version": "1.0.0", "EntryAssembly": "sample.dll", "Required": false, "entryAssebmlyTypo": "x" }
         """);
 
         var failure = BuildAndGetSingleFailure();
@@ -74,7 +74,7 @@ public sealed class PluginManifestSchemaTests : IDisposable
     public void Build_RejectsUnsupportedSchemaVersion()
     {
         CreateLoadablePluginDirectory("schema-v2", """
-        { "Id": "sample.schema2", "Version": "1.0.0", "EntryAssembly": "sample.dll", "SchemaVersion": 2 }
+        { "Id": "sample.schema2", "Version": "1.0.0", "EntryAssembly": "sample.dll", "Required": false, "SchemaVersion": 2 }
         """);
 
         var failure = BuildAndGetSingleFailure();
@@ -86,7 +86,7 @@ public sealed class PluginManifestSchemaTests : IDisposable
     public void Build_RejectsEmptyRuntime()
     {
         CreateLoadablePluginDirectory("empty-runtime", """
-        { "Id": "sample.empty-runtime", "Version": "1.0.0", "EntryAssembly": "sample.dll", "Runtime": "  " }
+        { "Id": "sample.empty-runtime", "Version": "1.0.0", "EntryAssembly": "sample.dll", "Required": false, "Runtime": "  " }
         """);
 
         var failure = BuildAndGetSingleFailure();
@@ -100,7 +100,7 @@ public sealed class PluginManifestSchemaTests : IDisposable
     public void Build_RejectsNonPositiveProtocolVersion(int protocolVersion)
     {
         CreateLoadablePluginDirectory("bad-protocol", $$"""
-        { "Id": "sample.bad-protocol", "Version": "1.0.0", "EntryAssembly": "sample.dll", "ProtocolVersion": {{protocolVersion}} }
+        { "Id": "sample.bad-protocol", "Version": "1.0.0", "EntryAssembly": "sample.dll", "Required": false, "ProtocolVersion": {{protocolVersion}} }
         """);
 
         var failure = BuildAndGetSingleFailure();
@@ -109,15 +109,18 @@ public sealed class PluginManifestSchemaTests : IDisposable
     }
 
     [Fact]
-    public void Build_RejectsNonObjectManifestRoot()
+    public void Build_RejectsNonObjectManifestRoot_AsRequiredFailure()
     {
+        // 无法从非对象清单声明 required=false：按必需插件阻断宿主构建。
         CreateLoadablePluginDirectory("array-root", """
         [ { "Id": "sample.array" } ]
         """);
 
-        var failure = BuildAndGetSingleFailure();
+        var exception = Assert.Throws<AggregateException>(() => BuildHost());
 
-        Assert.Equal(PluginLoadFailureKind.ManifestInvalid, failure.Kind);
+        var inner = Assert.Single(exception.InnerExceptions);
+        Assert.Contains("manifest", inner.Message);
+        Assert.Contains("顶层必须是 JSON 对象", inner.Message);
     }
 
     [Fact]
@@ -128,7 +131,7 @@ public sealed class PluginManifestSchemaTests : IDisposable
         CreateLoadablePluginDirectory("schema-v2-shape", """
         {
           "Id": "sample.schema2-shape", "Version": "1.0.0", "EntryAssembly": "sample.dll",
-          "schemaVersion": 2, "dependencies": [ { "id": "sample.shared" } ]
+          "schemaVersion": 2, "required": false, "dependencies": [ { "id": "sample.shared" } ]
         }
         """);
 
@@ -183,7 +186,7 @@ public sealed class PluginManifestSchemaTests : IDisposable
     public void Build_RejectsSchemaVersionWithInvalidType(string schemaVersionJson)
     {
         CreateLoadablePluginDirectory("bad-schema-type", $$"""
-        { "Id": "sample.bad-schema-type", "Version": "1.0.0", "EntryAssembly": "sample.dll", "schemaVersion": {{schemaVersionJson}} }
+        { "Id": "sample.bad-schema-type", "Version": "1.0.0", "EntryAssembly": "sample.dll", "required": false, "schemaVersion": {{schemaVersionJson}} }
         """);
 
         var failure = BuildAndGetSingleFailure();

@@ -56,6 +56,9 @@ public static class WpfHostingEventIds
     /// <summary>协调停机完成。</summary>
     public static readonly EventId ApplicationShutdownCompleted = new(1165, nameof(ApplicationShutdownCompleted));
 
+    /// <summary>关闭守卫执行失败；取消当前关闭请求，宿主保持运行。</summary>
+    public static readonly EventId ApplicationCloseGuardFailed = new(1166, nameof(ApplicationCloseGuardFailed));
+
     /// <summary>启动时恢复主题偏好失败（应用继续启动）。</summary>
     public static readonly EventId ThemeRestoreFailed = new(1150, nameof(ThemeRestoreFailed));
 }

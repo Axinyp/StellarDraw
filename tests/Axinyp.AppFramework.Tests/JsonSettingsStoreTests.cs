@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Axinyp.AppFramework.Abstractions.Settings;
+using Axinyp.AppFramework.Settings;
 
 namespace Axinyp.AppFramework.Tests;
 
@@ -79,6 +81,34 @@ public sealed class JsonSettingsStoreTests : IDisposable
         Assert.Equal("blue", await CreateStore().GetAsync("ui.theme", "light"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReplaceFile_WhenTemporarilyLocked_RetriesOrHonorsCancellation(bool cancel)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Directory.CreateDirectory(_directory);
+        var path = Path.Combine(_directory, "settings.json");
+        var tempPath = Path.Combine(_directory, "settings.json.tmp");
+        await File.WriteAllTextAsync(path, "old");
+        await File.WriteAllTextAsync(tempPath, "new");
+        using var cancellation = new CancellationTokenSource();
+        Task replacement;
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            // 第一次 Move 在调用线程上尝试；待它遇锁挂起后再释放，不依赖定时解锁。
+            replacement = JsonSettingsStore.ReplaceFileAsync(tempPath, path, cancellation.Token);
+            Assert.False(replacement.IsCompleted);
+            if (cancel) cancellation.Cancel();
+        }
+
+        if (cancel)
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => replacement);
+        else
+            await replacement.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(cancel ? "old" : "new", await File.ReadAllTextAsync(path));
+    }
+
     [Fact]
     public async Task ConcurrentSetAndGet_AreThreadSafeAndAllValuesPersist()
     {
@@ -109,6 +139,65 @@ public sealed class JsonSettingsStoreTests : IDisposable
             async () => await store.SetAsync("ui.theme", "dark", cancellation.Token));
 
         Assert.False(File.Exists(Path.Combine(_directory, "settings.json")));
+    }
+
+    [Fact]
+    public async Task Migrations_ExecuteInVersionOrderOnce_AndPreserveUnrelatedValues()
+    {
+        var original = CreateStore();
+        await original.SetAsync("old", 12);
+        await original.SetAsync("other", true);
+        var calls = new List<int>();
+        var first = new Migration(1, values =>
+        {
+            calls.Add(1);
+            values["new"] = values["old"];
+            values.Remove("old");
+        });
+        var second = new Migration(2, values =>
+        {
+            calls.Add(2);
+            values["new"] = JsonSerializer.SerializeToElement(values["new"].GetInt32() + 1);
+        });
+        var store = Versioned(3, second, first);
+        var reads = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => store.GetAsync("new", 0).AsTask()));
+        Assert.All(reads, value => Assert.Equal(13, value));
+        Assert.True(await Versioned(3).GetAsync("other", false));
+        Assert.Equal(13, await Versioned(3, first, second).GetAsync("new", 0));
+        Assert.Equal([1, 2], calls);
+        await Assert.ThrowsAsync<InvalidDataException>(() => CreateStore().SetAsync("old", 99).AsTask());
+        Assert.Equal(13, await Versioned(3).GetAsync("new", 0));
+    }
+
+    [Fact]
+    public async Task Migrations_MissingFailingOrUnsafeStepNeverPublishesPartialChanges()
+    {
+        await CreateStore().SetAsync("theme", "dark");
+        var path = Path.Combine(_directory, "settings.json");
+        var original = await File.ReadAllBytesAsync(path);
+        var step = new Migration(1, values => values.Remove("theme"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Versioned(3, step).GetAsync("theme", "").AsTask());
+        var broken = Versioned(3, step, new Migration(2, _ => throw new JsonException()));
+        await Assert.ThrowsAsync<JsonException>(() => broken.GetAsync("theme", "").AsTask());
+        await Assert.ThrowsAsync<JsonException>(() => broken.SetAsync("x", true).AsTask());
+        var unsafeStore = Versioned(2, new Migration(1, values => values["secret"] = values["theme"]));
+        await Assert.ThrowsAsync<ArgumentException>(() => unsafeStore.GetAsync("theme", "").AsTask());
+        Assert.Equal(original, await File.ReadAllBytesAsync(path));
+        Assert.Single(Directory.GetFiles(_directory));
+    }
+
+    private ISettingsStore Versioned(int version, params ISettingsMigration[] migrations)
+    {
+        var services = new ServiceCollection();
+        foreach (var step in migrations) services.AddSingleton(step);
+        services.AddJsonSettings(options => { options.DirectoryPath = _directory; options.SchemaVersion = version; });
+        return services.BuildServiceProvider().GetRequiredService<ISettingsStore>();
+    }
+
+    private sealed class Migration(int version, Action<IDictionary<string, JsonElement>> migrate) : ISettingsMigration
+    {
+        public int FromVersion => version;
+        public void Migrate(IDictionary<string, JsonElement> values) => migrate(values);
     }
 
     private ISettingsStore CreateStore()

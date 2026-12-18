@@ -270,7 +270,7 @@ public sealed class PluginRuntimeLifecycleTests : IDisposable
     [Fact]
     public async Task DuplicateIdCopy_HasNoPluginServices()
     {
-        CreateLoadablePluginDirectory("services-duplicate", "sample.services-duplicate");
+        CreateLoadablePluginDirectory("services-duplicate", "sample.services-duplicate", required: false);
         var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
         builder.AddModularHosting()
             .AddStartupPluginsFromDirectory(_root)
@@ -498,10 +498,12 @@ public sealed class PluginRuntimeLifecycleTests : IDisposable
 
         try
         {
-            var exception = Assert.Throws<InvalidOperationException>(
+            var exception = Assert.Throws<AggregateException>(
                 () => state.BuildServiceContainers(host.Services, registry));
 
-            Assert.Contains("插件服务容器构建失败", exception.Message);
+            Assert.Contains("container", exception.Message);
+            var inner = Assert.IsType<InvalidOperationException>(Assert.Single(exception.InnerExceptions));
+            Assert.Contains("插件服务容器构建失败", inner.Message);
             // 逆序释放：后建先释放；失败容器从未构建，不应出现在释放序列中。
             Assert.Equal(["release:second", "release:first"], order);
             // 未完成登记：注册表不得残留半成品映射（模块映射与容器列表都为空）。
@@ -624,7 +626,7 @@ public sealed class PluginRuntimeLifecycleTests : IDisposable
     [Fact]
     public async Task DuplicateIdCopy_IsNeverActivatedAndOnlyTakesLoadedShortcut()
     {
-        CreateLoadablePluginDirectory("real", "sample.real");
+        CreateLoadablePluginDirectory("real", "sample.real", required: false);
         var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
         builder.AddModularHosting()
             .AddStartupPluginsFromDirectory(_root)
@@ -1134,9 +1136,11 @@ public sealed class PluginRuntimeLifecycleTests : IDisposable
         builder.AddModularHosting().AddStartupPluginsFromDirectory(_root);
         var state = StartupPluginStateStore.GetOrCreate(builder);
 
-        var exception = Assert.Throws<InvalidOperationException>(() => builder.BuildModularHost());
+        var exception = Assert.Throws<AggregateException>(() => builder.BuildModularHost());
 
-        Assert.StartsWith("插件模块 ConfigureServices 失败", exception.Message);
+        Assert.Contains("configure-services", exception.Message);
+        var inner = Assert.IsType<InvalidOperationException>(Assert.Single(exception.InnerExceptions));
+        Assert.StartsWith("插件模块 ConfigureServices 失败", inner.Message);
         var handle = Assert.Single(state.AllHandles);
         Assert.Equal(PluginLifecyclePhase.Unloaded, handle.Lifecycle.Phase);
         Assert.Equal(PluginCleanupOutcome.Success, handle.Lifecycle.CleanupOutcome);
@@ -1147,7 +1151,8 @@ public sealed class PluginRuntimeLifecycleTests : IDisposable
     {
         var invalid = Path.Combine(_root, "invalid");
         Directory.CreateDirectory(invalid);
-        File.WriteAllText(Path.Combine(invalid, "plugin.json"), "{ invalid json");
+        File.WriteAllText(Path.Combine(invalid, "plugin.json"),
+            """{ "Id": "sample.invalid", "Version": "1.0.0", "EntryAssembly": "sample.dll", "Required": false, "Runtime": " " }""");
         var loadable = CreateLoadablePluginDirectory("real", "sample.real");
 
         var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
@@ -1186,13 +1191,14 @@ public sealed class PluginRuntimeLifecycleTests : IDisposable
         return (builder, state);
     }
 
-    private string CreateLoadablePluginDirectory(string name, string id)
+    private string CreateLoadablePluginDirectory(string name, string id, bool required = true)
     {
         var directory = Path.Combine(_root, name);
         Directory.CreateDirectory(directory);
         File.Copy(typeof(PluginRuntimeLifecycleTests).Assembly.Location, Path.Combine(directory, "sample.dll"));
+        var requiredJson = required ? string.Empty : ", \"Required\": false";
         File.WriteAllText(Path.Combine(directory, "plugin.json"), $$"""
-        { "Id": "{{id}}", "Version": "1.0.0", "EntryAssembly": "sample.dll" }
+        { "Id": "{{id}}", "Version": "1.0.0", "EntryAssembly": "sample.dll"{{requiredJson}} }
         """);
         return directory;
     }

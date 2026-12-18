@@ -1,3 +1,4 @@
+using Axinyp.AppFramework.Abstractions.Collaboration;
 using Axinyp.AppFramework.Abstractions.Lifecycle;
 using Axinyp.AppFramework.Abstractions.Modules;
 using Axinyp.AppFramework.Abstractions.Startup;
@@ -21,6 +22,8 @@ public sealed class SampleStartupPluginModule : IModule, IAsyncModuleLifecycle
     /// </summary>
     public SampleStartupPluginModule()
     {
+        if (File.Exists(Marker("record-construct.on")))
+            File.WriteAllText(Marker("constructed.txt"), "constructed");
         if (File.Exists(Marker("reenter-build-on-construct.on"))
             && AppContext.GetData("Axinyp.Tests.ReenterBuildOnConstruct") is Action reenter)
             reenter();
@@ -125,11 +128,48 @@ public sealed class SampleStartupPluginModule : IModule, IAsyncModuleLifecycle
             File.WriteAllText(Marker("keyed-probe.txt"), result);
         }
 
+        if (File.Exists(Marker("retain-in-appcontext.on")))
+        {
+            // 运行期卸载测试注入：把模块实例挂到 Default ALC 的 AppContext 数据上，
+            // 使可回收 ALC 在卸载后仍被外部引用，验证「未确认回收」结论与 1048 诊断。
+            AppContext.SetData("Axinyp.Tests.RetainedPlugin", this);
+        }
+
         return Task.CompletedTask;
     }
 
     public Task StartAsync(ModuleContext context, CancellationToken cancellationToken)
     {
+        if (File.Exists(Marker("collaboration.on")))
+        {
+            // 刻意不保存订阅令牌，验证卸载/回滚以容器为单位撤销入口。
+            var commands = context.Services.GetRequiredService<ICommandRegistry>();
+            commands.Register(new("sample.run", "Run", CommandPlacement.Menu | CommandPlacement.Toolbar,
+                IconKey: "marker", Shortcut: new("R")), async token =>
+            {
+                File.AppendAllText(Marker("run.log"), "run");
+                if (File.Exists(Marker("block-command.on")))
+                {
+                    try { await Task.Delay(Timeout.Infinite, token); }
+                    finally { File.WriteAllText(Marker("command-ended"), "done"); }
+                }
+            });
+            context.Services.GetRequiredService<IMessageBus>().Subscribe<string>((value, _) =>
+            {
+                File.AppendAllText(Marker("message.log"), value);
+                return Task.CompletedTask;
+            });
+            if (File.Exists(Marker("background.on")))
+                _ = context.Services.GetRequiredService<IBackgroundTasks>().RunAsync("work", async token =>
+                {
+                    File.WriteAllText(Marker("working"), "1");
+                    try { await Task.Delay(Timeout.Infinite, token); }
+                    catch (OperationCanceledException) { File.WriteAllText(Marker("ended"), "1"); }
+                });
+        }
+        if (File.Exists(Marker("pause-start.on"))
+            && AppContext.GetData(Path.GetDirectoryName(typeof(SampleStartupPluginModule).Assembly.Location)!) is Func<Task> pause)
+            return pause();
         if (File.Exists(Marker("fail-start.on")))
             throw new InvalidOperationException("插件模块 Start 失败（测试注入）。");
         return Task.CompletedTask;
@@ -137,6 +177,11 @@ public sealed class SampleStartupPluginModule : IModule, IAsyncModuleLifecycle
 
     public Task StopAsync(ModuleContext context, CancellationToken cancellationToken)
     {
+        if (File.Exists(Marker("record-stop.on")))
+        {
+            var directory = new FileInfo(Marker("record-stop.on")).Directory!;
+            File.AppendAllText(Path.Combine(directory.Parent!.FullName, "stop-order.log"), directory.Name + Environment.NewLine);
+        }
         if (File.Exists(Marker("fail-stop.on")))
             throw new InvalidOperationException("插件模块 Stop 失败（测试注入）。");
         return Task.CompletedTask;

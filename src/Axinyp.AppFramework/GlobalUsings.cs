@@ -1,3 +1,5 @@
+global using Axinyp.AppFramework.Abstractions.Collaboration;
+global using Axinyp.AppFramework.Internal.Collaboration;
 global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
 global using Microsoft.Extensions.DependencyInjection.Extensions;

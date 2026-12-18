@@ -47,6 +47,9 @@ internal class StartupPluginLoadHandle(
 
     public PluginDescriptor Descriptor { get; } = descriptor;
 
+    /// <summary>清单是否声明为必需；决定装配阶段失败是否阻断宿主构建。</summary>
+    public bool Required => Descriptor.Required;
+
     public PluginLifecycleStateMachine Lifecycle { get; } = lifecycle;
 
     public IReadOnlyList<IModule> Modules => _modules ?? [];
@@ -68,6 +71,11 @@ internal class StartupPluginLoadHandle(
     /// 该容器由句柄独占，不注册进宿主根容器。
     /// </summary>
     internal IServiceProvider? PluginServices => Volatile.Read(ref _pluginServices);
+
+    /// <summary>
+    /// 句柄持有的加载上下文；Dispose 后为 null。运行期卸载在释放前取它做弱引用回收验证。
+    /// </summary>
+    internal StartupPluginLoadContext? LoadContext => Volatile.Read(ref _loadContext);
 
     /// <summary>插件服务注册收集器；未构建前插件模块的 ConfigureServices 写入它。</summary>
     internal IPluginModuleContainer? ModuleContainer => Volatile.Read(ref _moduleContainer);

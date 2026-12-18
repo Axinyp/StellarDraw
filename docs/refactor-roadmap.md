@@ -1,5 +1,7 @@
 # StellarDraw 双主线重构路线图
 
+> 本文描述长期目标与边界；各分期的完成度、证据与待办以 [PROGRESS.md](../PROGRESS.md) 为准（由 `docs/progress/plan.json` 生成）。
+
 ## 当前目标
 
 StellarDraw 同时承担两条主线：
@@ -28,7 +30,7 @@ StellarDraw 同时承担两条主线：
 
 ### P1：产品侧 legacy 兼容层收敛
 
-已建立 non-packable 的 `WhiteBoard.Legacy.Compatibility`，统一 Client 与 Spike 的 collectible ALC 加载、视觉树 detach、Dispatcher idle、Stop/Dispose/Unload 时序，并通过独立 WPF/STA 测试和 trusted artifact smoke 验证。
+已建立 non-packable 的 `WhiteBoard.Legacy.Compatibility`，统一 Client 与 Spike 的 collectible ALC 加载、视觉树 detach、Dispatcher idle、Stop/Dispose/Unload 时序，并通过独立 WPF/STA 测试和 trusted artifact smoke 验证；发布形态（`deps.json` + 完整依赖闭包）由 `tools/verify/trusted-artifact.sh` 验证。
 
 **硬边界**：该项目只属于产品/消费者侧，只引用 `WhiteBoard.Contracts` 与 `WhiteBoard.Contracts.Wpf`，不引用 Axinyp、不进入公共 NuGet 或 `consumer-smoke`、不暴露 `WhiteboardSession`、plugin instance、View、Type 或 Assembly；不能把 legacy plugin 改造成 `IModule`。
 

@@ -1,0 +1,7 @@
+Axinyp.AppFramework.Abstractions.Wpf.IWpfCommandSurface
+Axinyp.AppFramework.Abstractions.Wpf.IWpfCommandSurface.Attach(System.Windows.Window! window) -> System.IDisposable!
+Axinyp.AppFramework.Abstractions.Wpf.IWpfCommandSurface.Bind(System.Windows.Window! owner, System.Windows.Controls.ItemsControl! target, Axinyp.AppFramework.Abstractions.Collaboration.CommandPlacement placement, string? group = null) -> System.IDisposable!
+Axinyp.AppFramework.Abstractions.Wpf.IWpfCommandSurface.CreateCommand(string! id) -> System.Windows.Input.ICommand!
+Axinyp.AppFramework.Abstractions.Wpf.IWpfCommandSurface.OpenIcon(Axinyp.AppFramework.Abstractions.Collaboration.CommandContribution! contribution) -> System.IO.Stream?
+Axinyp.AppFramework.Abstractions.Wpf.IWpfInteractionPresenter
+Axinyp.AppFramework.Abstractions.Wpf.IWpfInteractionPresenter.Attach(System.Windows.Window! owner, System.Func<Axinyp.AppFramework.Abstractions.Collaboration.ConfirmationRequest!, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>!>! confirm, System.Action<Axinyp.AppFramework.Abstractions.Collaboration.AppNotification!>! notify) -> System.IDisposable!

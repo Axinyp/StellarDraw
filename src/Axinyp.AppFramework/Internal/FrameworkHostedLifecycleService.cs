@@ -18,6 +18,7 @@ internal sealed class FrameworkHostedLifecycleService(
     IServiceProvider services,
     ILogger<FrameworkHostedLifecycleService> logger,
     FrameworkStartupResult startupResult,
+    CollaborationHub collaboration,
     PluginServiceRegistry pluginServiceRegistry,
     LifetimeSubscriptionRegistry lifetimeSubscriptions) : IHostedLifecycleService, IDisposable
 {
@@ -53,6 +54,7 @@ internal sealed class FrameworkHostedLifecycleService(
     {
         lifetime.MoveTo(ApplicationState.Stopping);
         logger.LogInformation(FrameworkStopping, "模块化宿主正在进入 {ApplicationState} 状态。", ApplicationState.Stopping);
+        await collaboration.StopAsync().ConfigureAwait(false);
         await StopModulesAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -86,11 +88,11 @@ internal sealed class FrameworkHostedLifecycleService(
 
     private async Task StartFrameworkAsync(CancellationToken cancellationToken)
     {
-        ThrowIfModulesWereStagedButNeverMaterialized();
-
-        var stage = "Initialize";
+        startupResult.Begin();
         try
         {
+            ThrowIfModulesWereStagedButNeverMaterialized();
+
             // 挂接与首次广播同属启动步骤：任一环节失败都必须进入回滚并退订，
             // 否则部分挂接的 handler 会随 lifetime 存活到插件容器释放之后。
             AttachLifetimeAwareServices();
@@ -106,14 +108,15 @@ internal sealed class FrameworkHostedLifecycleService(
                 _initialized.Add(lifecycle);
             }
 
-            stage = "StartupTask";
+            startupResult.Enter("StartupTask");
             foreach (var task in EnumerateStartupTasks())
             {
                 logger.LogInformation(StartupTaskExecuting, "正在执行启动任务 {StartupTaskType}。", task.GetType().FullName);
                 await task.ExecuteAsync(cancellationToken).ConfigureAwait(false);
+                startupResult.TaskCompleted();
             }
 
-            stage = "Start";
+            startupResult.Enter("Start");
             foreach (var registration in moduleCatalog.Modules)
             {
                 if (registration.Module is not IAsyncModuleLifecycle lifecycle) continue;
@@ -122,6 +125,7 @@ internal sealed class FrameworkHostedLifecycleService(
                     .ConfigureAwait(false);
                 _started.Add(lifecycle);
             }
+            startupResult.Enter("Completed");
         }
         catch (Exception ex)
         {
@@ -130,10 +134,11 @@ internal sealed class FrameworkHostedLifecycleService(
             try { logger.LogError(StartupFailed, ex, "模块化宿主启动失败，正在回滚已初始化模块。"); }
             catch { /* 日志提供程序异常不得阻断回滚 */ }
 
+            await collaboration.StopAsync().ConfigureAwait(false);
             await StopInitializedModulesAfterFailedStartAsync().ConfigureAwait(false);
             // 失败路径不会再进入 Stopped：在宿主释放插件容器前解除订阅，避免 lifetime 保留插件引用。
             DetachLifetimeAwareServices();
-            startupResult.RecordFailure(stage, ex.GetType().FullName ?? ex.GetType().Name);
+            startupResult.RecordFailure(ex.GetType().FullName ?? ex.GetType().Name);
             throw;
         }
     }

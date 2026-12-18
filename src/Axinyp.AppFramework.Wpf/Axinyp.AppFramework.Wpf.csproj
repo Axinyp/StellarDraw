@@ -13,4 +13,7 @@
     <ProjectReference Include="..\Axinyp.AppFramework.Abstractions\Axinyp.AppFramework.Abstractions.csproj" />
     <ProjectReference Include="..\Axinyp.AppFramework\Axinyp.AppFramework.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
 </Project>

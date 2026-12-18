@@ -13,7 +13,9 @@ internal sealed class ApplicationLifetime(ILogger<ApplicationLifetime> logger) :
 
     private readonly object _gate = new();
 
-    public ApplicationState State { get; private set; } = ApplicationState.Created;
+    private volatile ApplicationState _state = ApplicationState.Created;
+
+    public ApplicationState State => _state;
 
     public event EventHandler<ApplicationState>? StateChanged;
 
@@ -27,7 +29,7 @@ internal sealed class ApplicationLifetime(ILogger<ApplicationLifetime> logger) :
         lock (_gate)
         {
             if (State == state) return;
-            State = state;
+            _state = state;
         }
 
         var handlers = StateChanged;

@@ -1,4 +1,6 @@
 using System.Windows;
+using Axinyp.AppFramework.Abstractions.Collaboration;
+using Axinyp.AppFramework.Abstractions.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Axinyp.AppFramework.Abstractions.Modules;
@@ -23,7 +25,9 @@ public static class ServiceCollectionExtensions
     /// <item><description><see cref="IWindowManager"/>：负责窗口创建、Owner 校验与 scope 清理；</description></item>
     /// <item><description><see cref="IRegionManager"/> / <see cref="INavigationService"/>：负责区域注册与区域导航；</description></item>
     /// <item><description><see cref="IDialogService"/>：负责基于 ViewModel 的模态对话框；</description></item>
-    /// <item><description><see cref="IWpfUiContributionCatalog"/>：聚合插件声明式 UI 元数据。</description></item>
+    /// <item><description><see cref="IWpfUiContributionCatalog"/>：聚合插件声明式 UI 元数据；</description></item>
+    /// <item><description><see cref="IWpfCommandSurface"/> / <see cref="IWpfInteractionPresenter"/>：
+    /// 命令与交互适配，使用这两项还须注册 <c>AddModularHosting()</c> 的协作服务。</description></item>
     /// </list>
     /// 这些服务只注册一次即可；方法内部使用 <c>TryAdd*</c>，便于调用方在必要时覆写默认实现。
     /// </summary>
@@ -32,6 +36,11 @@ public static class ServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         services.AddLogging();
         services.TryAddSingleton<IUiDispatcher, WpfUiDispatcher>();
+        services.TryAddSingleton<IWpfInteractionPresenter>(sp => new WpfInteractionPresenter(
+            sp.GetRequiredService<IInteractionService>(), sp.GetRequiredService<IMessageBus>()));
+        services.TryAddSingleton<IWpfCommandSurface>(sp => new WpfCommandSurface(
+            sp.GetRequiredService<ICommandRegistry>(), sp.GetRequiredService<IApplicationExceptionReporter>(),
+            sp.GetService<IPluginResourceCatalog>()));
         services.TryAddSingleton<IViewLocator, ViewLocator>();
         services.TryAddSingleton<ViewCompositionFactory>();
         services.TryAddSingleton<IWindowManager, WindowManager>();

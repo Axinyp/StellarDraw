@@ -10,18 +10,27 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - name: Restore framework
         run: dotnet restore Axinyp.AppFramework.slnx
 
-      - name: Build framework
+      - name: Build framework and check public API baselines
         run: dotnet build Axinyp.AppFramework.slnx --no-restore --configuration Release
 
       - name: Test framework
         run: dotnet test Axinyp.AppFramework.slnx --no-build --configuration Release
+
+      - name: Verify progress board
+        run: node tools/progress/status.mjs --strict --check
+
+      - name: Verify plugin deployment layout
+        shell: bash
+        run: bash tools/verify/plugin-deployment.sh
 
       - name: Pack Abstractions
         run: dotnet pack src/Axinyp.AppFramework.Abstractions/Axinyp.AppFramework.Abstractions.csproj --no-build --configuration Release --output artifacts/packages
@@ -59,16 +68,9 @@ jobs:
       - name: Test ProjectReference Spike behavior
         run: dotnet test tests/StellarDraw.Axinyp.Spike.Tests/StellarDraw.Axinyp.Spike.Tests.csproj --no-build --no-restore --configuration Release -p:UseAxinypProjectReferences=true --filter "Category!=LegacyCompatibility"
 
-      - name: Restore trusted legacy compatibility artifact
-        run: dotnet restore legacy/src/WhiteBoard.Plugin/WhiteBoard.Plugin.csproj
-
-      - name: Build trusted legacy compatibility artifact
-        run: dotnet build legacy/src/WhiteBoard.Plugin/WhiteBoard.Plugin.csproj --no-restore --configuration Release
-
-      - name: Test trusted legacy compatibility lifecycle
-        run: dotnet test tests/StellarDraw.Axinyp.Spike.Tests/StellarDraw.Axinyp.Spike.Tests.csproj --no-build --no-restore --configuration Release --filter "Category=LegacyCompatibility"
-        env:
-          STELLARDRAW_TRUSTED_LEGACY_PLUGIN: ${{ github.workspace }}\legacy\src\WhiteBoard.Plugin\bin\Release\net10.0-windows\WhiteBoard.Plugin.dll
+      - name: Verify trusted legacy compatibility lifecycle
+        shell: bash
+        run: bash tools/verify/trusted-artifact.sh
 
       - name: Restore WhiteBoard.Client integration graph
         run: dotnet restore src/WhiteBoard.Client/WhiteBoard.Client.csproj

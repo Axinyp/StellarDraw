@@ -1,3 +1,4 @@
+using Axinyp.AppFramework.Abstractions.Diagnostics;
 using Microsoft.Extensions.Hosting;
 using Axinyp.AppFramework.Internal;
 using Axinyp.AppFramework.Internal.Plugins;
@@ -18,11 +19,18 @@ public static class HostingServiceCollectionExtensions
     public static IServiceCollection AddModularHosting(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.TryAddSingleton<IApplicationExceptionReporter, ApplicationExceptionReporter>();
+        services.TryAddSingleton<CollaborationHub>();
+        services.TryAddSingleton<IMessageBus>(sp => sp.GetRequiredService<CollaborationHub>().Host);
+        services.TryAddSingleton<ICommandRegistry>(sp => sp.GetRequiredService<CollaborationHub>().Host);
+        services.TryAddSingleton<IInteractionService>(sp => sp.GetRequiredService<CollaborationHub>().Host);
+        services.TryAddSingleton<IBackgroundTasks>(sp => sp.GetRequiredService<CollaborationHub>().Host);
         services.TryAddSingleton<ApplicationLifetime>();
         services.TryAddSingleton<Axinyp.AppFramework.Abstractions.Lifecycle.IApplicationLifetime>(
             sp => sp.GetRequiredService<ApplicationLifetime>());
         services.TryAddSingleton<IModuleCatalog>(new ModuleCatalog([]));
         services.TryAddSingleton<FrameworkStartupResult>();
+        services.TryAddSingleton<IFrameworkDiagnostics, FrameworkDiagnostics>();
         services.TryAddSingleton(new PluginServiceRegistry());
         // 订阅注册表登记为具体类型：PluginAwareHost 清理时直接取它退订，
         // 避免为了找到框架协调器而枚举全部 IHostedService（会触发宿主/用户注册的工厂）。

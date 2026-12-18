@@ -179,7 +179,16 @@ public sealed class LegacyWhiteboardPluginHostTests
     public async Task LoadAndUnloadAsync_WithTrustedLegacyPlugin_AttachesAndDetachesView()
     {
         if (!IsLegacyCompatibilitySmokeEnabled())
+        {
+            // 专用验证通道必须真正加载发布包；只有默认本地运行才允许静默跳过。
+            if (Environment.GetEnvironmentVariable(TrustedLegacyPluginRequiredVariable) == "1")
+            {
+                throw new InvalidOperationException(
+                    $"{TrustedLegacyPluginPathVariable} must be set in the required trusted-artifact smoke.");
+            }
+
             return;
+        }
 
         await Sta.RunAsync(async () =>
         {
@@ -209,6 +218,7 @@ public sealed class LegacyWhiteboardPluginHostTests
     }
 
     private const string TrustedLegacyPluginPathVariable = "STELLARDRAW_TRUSTED_LEGACY_PLUGIN";
+    private const string TrustedLegacyPluginRequiredVariable = "STELLARDRAW_TRUSTED_LEGACY_REQUIRED";
 
     private static bool IsLegacyCompatibilitySmokeEnabled() =>
         !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(TrustedLegacyPluginPathVariable));

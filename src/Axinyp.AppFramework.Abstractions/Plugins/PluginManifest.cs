@@ -2,7 +2,7 @@ namespace Axinyp.AppFramework.Abstractions.Plugins;
 
 /// <summary>
 /// 插件清单（plugin.json）。入口程序集与资源文件都必须位于清单所在目录，
-/// Dependencies 仅定义插件启动期加载顺序；Runtime 声明执行形态，当前只支持进程内 .NET。
+/// Dependencies 定义启动期加载顺序和运行期装卸约束；Runtime 声明执行形态，当前只支持进程内 .NET。
 /// </summary>
 public sealed record PluginManifest
 {
@@ -42,7 +42,14 @@ public sealed record PluginManifest
     public int? ProtocolVersion { get; init; }
 
     /// <summary>
-    /// 当前插件声明的直接依赖插件 ID 列表。
+    /// 是否必需插件：缺省 true。装配阶段（发现、清单装载、ConfigureServices 注册、服务容器构建）
+    /// 失败时，必需插件阻断宿主构建；显式声明 false 时记录失败并跳过该插件，宿主继续启动。
+    /// 模块启动阶段失败仍整体回滚，不受此字段影响。
+    /// </summary>
+    public bool Required { get; init; } = true;
+
+    /// <summary>
+    /// 当前插件声明的直接依赖插件 ID 列表。运行期装载要求依赖已激活，依赖方卸载前不能单独卸载依赖项。
     /// </summary>
     public IReadOnlyList<string> Dependencies { get; init; } = [];
 

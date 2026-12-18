@@ -1,0 +1,5 @@
+{
+  "Id": "sample.plugin-deployment",
+  "Version": "1.0.0",
+  "EntryAssembly": "PluginDeployment.dll"
+}
