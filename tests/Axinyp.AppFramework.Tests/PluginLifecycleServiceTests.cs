@@ -12,6 +12,105 @@ public sealed class PluginLifecycleServiceTests : IDisposable
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"Axinyp-PluginService-{Guid.NewGuid():N}");
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task UnloadAsync_CancelledWaitLeavesOneOwnerUntilWorkAndCallbacksFinish(
+        bool blockCancellation, bool failDispose)
+    {
+        const string id = "sample.slow";
+        var builder = CreateBuilder(out var logger);
+        var directory = CreatePluginDirectory("slow", id, "collaboration.on", "nested-command.on",
+            "register-dispose-file.on", "record-stop.on");
+        if (failDispose) SampleStartupPluginModule.WriteMarker(directory, "register-throwing-dispose.on");
+        using var host = builder.BuildModularHost();
+        await host.StartAsync();
+        var plugins = host.Services.GetRequiredService<IPluginLifecycleService>();
+        var commands = host.Services.GetRequiredService<ICommandRegistry>();
+        Assert.True((await plugins.LoadAsync(directory)).Succeeded);
+        var timeout = TimeSpan.FromSeconds(10);
+        using var caller = new CancellationTokenSource();
+        using var resumeCallback = new ManualResetEventSlim();
+        var cancelStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resumeWork = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopped = Path.Combine(_root, "stop-order.log");
+        var events = Path.Combine(directory, "services-events.log");
+        using var command = commands.Register(new("host.unload", "Hold"), async token =>
+        {
+            using var registration = token.Register(() =>
+            {
+                cancelStarted.TrySetResult();
+                if (blockCancellation) resumeCallback.Wait(TimeSpan.FromSeconds(30));
+            });
+            await resumeWork.Task; // 故意忽略取消，模拟仍在使用插件服务的命令。
+        });
+        var work = commands.ExecuteAsync("sample.run");
+        Task<PluginUnloadResult>? observer = null;
+        Task? stopping = null;
+        Task? disposing = null;
+        try
+        {
+            var first = plugins.UnloadAsync(id, caller.Token);
+            await cancelStarted.Task.WaitAsync(timeout);
+            caller.Cancel();
+            var cancelled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first.WaitAsync(timeout));
+            Assert.Equal(caller.Token, cancelled.CancellationToken);
+            Assert.Equal(PluginRuntimeState.StopRequested, Assert.Single(plugins.GetPlugins()).State);
+            Assert.DoesNotContain(commands.GetContributions(), c => c.PluginId == id);
+            if (!blockCancellation)
+            {
+                observer = plugins.UnloadAsync("SAMPLE.SLOW");
+                Assert.False(observer.IsCompleted);
+            }
+            using var queued = new CancellationTokenSource();
+            var reload = plugins.ReloadAsync(id, queued.Token);
+            var load = plugins.LoadAsync(directory, queued.Token);
+            queued.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reload.WaitAsync(timeout));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => load.WaitAsync(timeout));
+            if (!failDispose)
+            {
+                stopping = host.StopAsync();
+                Assert.False(stopping.IsCompleted);
+                Assert.Equal("host-state", (await plugins.UnloadAsync(id).WaitAsync(timeout)).FailureStage);
+            }
+            if (blockCancellation)
+            {
+                // 无人在等卸载结果，宿主停止与释放仍须排在同一笔清理之后。
+                disposing = ((IAsyncDisposable)host).DisposeAsync().AsTask();
+                Assert.False(disposing.IsCompleted);
+            }
+            Assert.False(File.Exists(stopped));
+            Assert.False(File.Exists(events) && File.ReadAllLines(events).Contains("plugin-service-disposed"));
+        }
+        finally
+        {
+            resumeCallback.Set();
+            resumeWork.TrySetResult();
+        }
+        Assert.True(await work.WaitAsync(timeout));
+        var result = observer is null ? null : await observer.WaitAsync(timeout);
+        if (failDispose)
+        {
+            Assert.Equal(PluginUnloadConclusion.Failed, result!.Conclusion);
+            Assert.Equal("services-dispose", result.FailureStage);
+            Assert.Equal("restart-required", (await plugins.ReloadAsync(id)).FailureStage);
+            Assert.Equal("restart-required", (await plugins.LoadAsync(directory)).FailureStage);
+        }
+        else if (result is not null) Assert.Equal(PluginUnloadConclusion.Released, result.Conclusion);
+        await (stopping ?? host.StopAsync()).WaitAsync(timeout);
+        if (disposing is not null) await disposing.WaitAsync(timeout);
+        Assert.Equal(["slow"], File.ReadAllLines(stopped));
+        if (!failDispose) Assert.Single(File.ReadAllLines(events), line => line == "plugin-service-disposed");
+        var completed = Assert.Single(logger.Entries, e => e.EventId.Id == 1049);
+        Assert.Equal(id, completed.Properties["PluginId"]);
+        Assert.Equal(result?.Conclusion ?? PluginUnloadConclusion.Released, completed.Properties["Conclusion"]);
+        Assert.Equal(result?.FailureStage, completed.Properties["FailureStage"]);
+        Assert.True(Assert.IsType<double>(completed.Properties["ElapsedMs"]) > 0);
+        Assert.Null(completed.Exception);
+    }
+
     [Fact]
     public async Task Collaboration_CancellationCallbackRejectsSelfUnloadBeforeBusyWriterGate()
     {

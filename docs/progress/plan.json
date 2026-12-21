@@ -159,9 +159,24 @@
               "type": "contains",
               "path": "tests/Axinyp.AppFramework.Tests/PluginLifecycleServiceTests.cs",
               "pattern": "Collaboration_CancellationCallbackRejectsSelfUnloadBeforeBusyWriterGate"
+            },
+            {
+              "type": "contains",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/PluginLifecycleService.cs",
+              "pattern": "RunOwnedUnloadAsync"
+            },
+            {
+              "type": "contains",
+              "path": "tests/Axinyp.AppFramework.Tests/PluginLifecycleServiceTests.cs",
+              "pattern": "UnloadAsync_CancelledWaitLeavesOneOwnerUntilWorkAndCallbacksFinish"
+            },
+            {
+              "type": "contains",
+              "path": "tests/Axinyp.AppFramework.Tests/PluginRuntimeEventIdsTests.cs",
+              "pattern": "PluginUnloadCompleted"
             }
           ],
-          "note": "[协作回调自等待](docs/framework-evolution-plan.md#d1-2-协作回调自等待)已处理，Windows 376/376、Linux 225/225。下一步：阻塞取消回调、忽略取消、超时后保留在用依赖与唯一清理责任。"
+          "note": "[运行期卸载](docs/framework-evolution-plan.md#d1-2-运行期卸载的等待与清理)支持独立取消等待，阻塞回调、迟到释放和失败后重装限制已验证；Windows 379/379、Linux 228/228。下一步：无插件宿主的停止预算与延迟释放。"
         },
         {
           "id": "framework.d1-3",

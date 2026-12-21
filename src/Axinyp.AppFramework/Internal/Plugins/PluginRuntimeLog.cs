@@ -101,6 +101,13 @@ internal static class PluginRuntimeLog
             descriptor.Id,
             ResidualReferenceCode));
 
+    public static void UnloadCompleted(ILogger logger, PluginUnloadResult result, double elapsedMs)
+        => Safe(logger, () => logger.Log(
+            result.Conclusion == PluginUnloadConclusion.Released ? LogLevel.Information : LogLevel.Warning,
+            PluginRuntimeEventIds.PluginUnloadCompleted,
+            "运行期插件卸载结束 {PluginId}（Conclusion={Conclusion}，FailureStage={FailureStage}，ElapsedMs={ElapsedMs}）。",
+            result.PluginId, result.Conclusion, result.FailureStage, elapsedMs));
+
     public static void Safe(ILogger? logger, Action log)
     {
         if (logger is null) return;

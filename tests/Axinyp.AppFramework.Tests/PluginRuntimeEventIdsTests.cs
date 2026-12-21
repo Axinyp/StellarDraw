@@ -16,7 +16,8 @@ public sealed class PluginRuntimeEventIdsTests
         [1045] = "PluginDisposed",
         [1046] = "PluginUnloaded",
         [1047] = "PluginFaulted",
-        [1048] = "PluginResidualReference"
+        [1048] = "PluginResidualReference",
+        [1049] = "PluginUnloadCompleted"
     };
 
     // docs/plugin-lifecycle-state-machine.md §7 已核对占用的区间。

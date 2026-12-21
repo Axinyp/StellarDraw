@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Axinyp.AppFramework.Abstractions.Lifecycle;
 using Axinyp.AppFramework.Abstractions.Modules;
@@ -53,6 +54,8 @@ internal sealed class PluginLifecycleService(
     // 仅在写门闩内访问。未确认或失败的卸载同时封锁 ID 和原目录，不能改走 LoadAsync。
     private readonly Dictionary<string, (string Directory, PluginUnloadConclusion Conclusion)> _unloads =
         new(StringComparer.OrdinalIgnoreCase);
+    // 同一时间只有一名写入者；仅在已准入的卸载期间发布，供同 ID 的外部调用方加入等待。
+    private (string Id, Task<PluginUnloadResult> Completion)? _unloading;
     private long _activationOrder;
     private volatile bool _disposed;
 
@@ -123,17 +126,54 @@ internal sealed class PluginLifecycleService(
         // 必须先于写门闩检查：并发卸载可能已持有门闩，正在等待此回调返回。
         ThrowIfDisposed();
         cancellationToken.ThrowIfCancellationRequested();
-        if (startupState.RuntimeAccess.IsOpen && !hostStopping.IsCancellationRequested &&
-            hostServices.GetRequiredService<CollaborationHub>().IsExecuting(pluginId))
+        if (!startupState.RuntimeAccess.IsOpen || hostStopping.IsCancellationRequested)
+            return new PluginUnloadResult(pluginId, PluginUnloadConclusion.Failed, HostStateStage, null, HostStateMessage);
+        if (hostServices.GetRequiredService<CollaborationHub>().IsExecuting(pluginId))
             return new PluginUnloadResult(pluginId, PluginUnloadConclusion.Failed, "self-wait", null,
                 "当前协作回调仍在使用该插件，请在回调返回后再卸载。");
-        if (!await TryEnterWriteAsync(cancellationToken).ConfigureAwait(false))
-            return new PluginUnloadResult(pluginId, PluginUnloadConclusion.Failed, HostStateStage, null, HostStateMessage);
+        Task<PluginUnloadResult>? completion = null;
+        lock (_sync)
+        {
+            if (_unloading is { } current && string.Equals(current.Id, pluginId, StringComparison.OrdinalIgnoreCase))
+                completion = current.Completion;
+        }
+        if (completion is null)
+        {
+            if (!await TryEnterWriteAsync(cancellationToken).ConfigureAwait(false))
+                return new PluginUnloadResult(pluginId, PluginUnloadConclusion.Failed, HostStateStage, null, HostStateMessage);
+
+            // 准入后只有卸载事务能释放写门闩。等待者取消不影响其他等待者、重装检查或宿主排空。
+            lock (_sync)
+            {
+                completion = RunOwnedUnloadAsync(pluginId);
+                _unloading = (pluginId, completion);
+            }
+        }
+        return await completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<PluginUnloadResult> RunOwnedUnloadAsync(string pluginId)
+    {
+        var started = Stopwatch.GetTimestamp();
         try
         {
-            return await UnloadCoreAsync(pluginId).ConfigureAwait(false);
+            // 先交还调用线程，避免同步阻塞的插件回调使调用方拿不到可取消的等待任务。
+            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+            return await UnloadCoreAsync(pluginId, started).ConfigureAwait(false);
         }
-        finally { _gate.Release(); }
+        catch (Exception ex)
+        {
+            // 等待者可能已全部离开；异常也必须由事务观察，不能留下未观察任务或授予重装许可。
+            var failure = new PluginUnloadResult(pluginId, PluginUnloadConclusion.Failed, UnloadStage,
+                ex.GetType().FullName, "卸载事务异常中断，建议重启宿主。");
+            PluginRuntimeLog.UnloadCompleted(logger, failure, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            return failure;
+        }
+        finally
+        {
+            lock (_sync) _unloading = null;
+            _gate.Release();
+        }
     }
 
     public async Task<PluginOperationResult> ReloadAsync(string pluginId,
@@ -339,7 +379,7 @@ internal sealed class PluginLifecycleService(
         }
     }
 
-    private async Task<PluginUnloadResult> UnloadCoreAsync(string pluginId)
+    private async Task<PluginUnloadResult> UnloadCoreAsync(string pluginId, long started)
     {
         if (!_loaded.TryGetValue(pluginId, out var plugin))
         {
@@ -358,6 +398,8 @@ internal sealed class PluginLifecycleService(
                 $"插件 '{dependent.Handle.Descriptor.Id}' 仍依赖此插件，请先卸载依赖方。");
 
         var descriptor = plugin.Handle.Descriptor;
+        // 在撤销入口之前封锁 ID 和目录；即使验证意外中断，也不能沿用上轮 Released 许可。
+        _unloads[descriptor.Id] = (descriptor.Directory, PluginUnloadConclusion.Failed);
         var references = CaptureReferences(plugin.Handle);
         var (failures, firstFailureStage) = await ExecuteUnloadAsync(plugin).ConfigureAwait(false);
         lock (_sync) _loaded.Remove(descriptor.Id);
@@ -372,6 +414,7 @@ internal sealed class PluginLifecycleService(
             : new PluginUnloadResult(descriptor.Id, PluginUnloadConclusion.Failed, firstFailureStage,
                 failures[0].GetType().FullName, "插件卸载过程中出现失败，加载上下文可能未完全回收；建议重启宿主。");
         _unloads[descriptor.Id] = (descriptor.Directory, result.Conclusion);
+        PluginRuntimeLog.UnloadCompleted(logger, result, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         return result;
     }
 

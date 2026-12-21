@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 namespace Axinyp.AppFramework.Internal.Plugins;
 
 /// <summary>
-/// 启动期插件运行时生命周期事件 ID（1041–1048）。
+/// 插件运行时生命周期事件 ID（1041–1049）。
 /// 与发现事件 <see cref="PluginDiscoveryEventIds"/>（1040）分区间，不复用。
 /// ID 与名称的稳定性由测试保证，调整前必须先核对全仓占用。
 /// </summary>
@@ -21,4 +21,5 @@ internal static class PluginRuntimeEventIds
     /// 卸载后弱引用仍存活（1048）；由运行期卸载事务的受控 GC 验证发出。
     /// </summary>
     public static readonly EventId PluginResidualReference = new(1048, nameof(PluginResidualReference));
+    public static readonly EventId PluginUnloadCompleted = new(1049, nameof(PluginUnloadCompleted));
 }

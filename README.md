@@ -8,7 +8,7 @@
 
 当前完成度、逐项证据与待办见 [PROGRESS.md](PROGRESS.md)。该看板由 [docs/progress/plan.json](docs/progress/plan.json) 生成，运行 `node tools/progress/status.mjs --write` 可重新扫描仓库证据并刷新。
 
-**框架最新推进版本：[V1.2 · 中立契约与商业交付](docs/framework-evolution-plan.md#当前推进)**（2026-12-19）。[D1-0 构建](docs/framework-evolution-plan.md#d1-0-验收记录)与 [D1-1 双平台验收](docs/framework-evolution-plan.md#d1-1-双平台验收)已通过。D1-2 已处理[协作回调自等待](docs/framework-evolution-plan.md#d1-2-协作回调自等待)，下一步验证停止超时与延迟清理。
+**框架最新推进版本：[V1.2 · 中立契约与商业交付](docs/framework-evolution-plan.md#当前推进)**（2026-12-21）。[D1-0 构建](docs/framework-evolution-plan.md#d1-0-验收记录)与 [D1-1 双平台验收](docs/framework-evolution-plan.md#d1-1-双平台验收)已通过。D1-2 已处理协作回调自等待与[运行期卸载的等待取消](docs/framework-evolution-plan.md#d1-2-运行期卸载的等待与清理)，继续验证宿主停止与释放。
 
 ## 设计目标
 
