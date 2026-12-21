@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Compile the candidate declarations in isolation, never alongside the package in a consumer. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <SourceRootPath>../../../../src/Axinyp.AppFramework.Abstractions/Wpf</SourceRootPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(SourceRootPath)/INavigationService.cs;$(SourceRootPath)/INavigationAware.cs;$(SourceRootPath)/IConfirmNavigation.cs" />
+    <Compile Include="$(SourceRootPath)/NavigationContext.cs;$(SourceRootPath)/NavigationResult.cs;$(SourceRootPath)/NavigationFailureKind.cs" />
+    <Compile Include="$(SourceRootPath)/IDialogAware.cs;$(SourceRootPath)/IDialogResult.cs" />
+  </ItemGroup>
+</Project>

@@ -1,12 +1,14 @@
 # Axinyp.AppFramework
 
-基于 **Microsoft Generic Host + Microsoft DI + CommunityToolkit.Mvvm** 的通用 WPF 应用基础设施。
+基于 **Microsoft Generic Host + Microsoft DI + CommunityToolkit.Mvvm** 的模块化应用基础设施。宿主核心面向通用 .NET，当前提供的图形界面适配器是 WPF。
 
 它的定位不是“另一个大而全的 UI 框架”，而是提供一套足够稳定、足够透明、足够易于调试的宿主底座，让业务项目可以在不引入额外 IoC 容器和隐式约定的前提下，获得模块化、导航、对话框、主题、本地化与插件装配能力。
 
 ## 实施进度
 
 当前完成度、逐项证据与待办见 [PROGRESS.md](PROGRESS.md)。该看板由 [docs/progress/plan.json](docs/progress/plan.json) 生成，运行 `node tools/progress/status.mjs --write` 可重新扫描仓库证据并刷新。
+
+**框架最新推进版本：[V1.2 · 中立契约与商业交付](docs/framework-evolution-plan.md#当前推进)**（2026-12-19）。[D1-0 构建](docs/framework-evolution-plan.md#d1-0-验收记录)与 [D1-1 双平台验收](docs/framework-evolution-plan.md#d1-1-双平台验收)已通过。D1-2 已处理[协作回调自等待](docs/framework-evolution-plan.md#d1-2-协作回调自等待)，下一步验证停止超时与延迟清理。
 
 ## 设计目标
 
@@ -156,7 +158,7 @@ consumer-smoke/
 
 ## 当前短板与长期优化点
 
-当前基础设施已经具备进入真实业务回接阶段的条件，但还不能把它视为“已经彻底完善”。
+D1-0 仅验证框架干净构建、回归和包消费编译，不代表产品、跨平台运行或商业交付已通过验收。
 
 比较明确的短板包括：
 
@@ -168,7 +170,7 @@ consumer-smoke/
    - 模块装配、插件发现、导航失败、主题切换等还可以继续补结构化日志与诊断信息。
 
 3. **线程调度抽象仍可继续收敛**
-   - 当前已经集中到 Dispatcher，但还没有独立 `IUiDispatcher` 这类统一抽象。
+   - WPF 已有 `IUiDispatcher`，但它暴露 `Dispatcher` 和 `DispatcherPriority`，不能直接作为通用 UI 调度契约。
 
 4. **测试还属于“主链路可用”，未到“边角压透”**
    - 还需要继续补复杂插件依赖、程序集解析与共享身份、真实 DLL/ALC 回收、UI 线程边界、Dialog 竞态、Region 快速切换等测试。

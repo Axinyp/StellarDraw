@@ -9,7 +9,7 @@ public static class WpfHostingEventIds
     public static readonly EventId NavigationSucceeded = new(1100, nameof(NavigationSucceeded));
 
     /// <summary>导航被取消。</summary>
-    public static readonly EventId NavigationCancelled = new(1101, nameof(NavigationCancelled));
+    public static readonly EventId NavigationCancelled = new(NavigationResult.CancelledEventId, nameof(NavigationCancelled));
 
     /// <summary>导航发生框架技术失败。</summary>
     public static readonly EventId NavigationFailed = new(1102, nameof(NavigationFailed));

@@ -1,5 +1,6 @@
 namespace Axinyp.AppFramework.Tests;
 
+[Trait("Suite", "PortableFileSystem")]
 public sealed class PluginDiscoveryTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"Axinyp-WpfHosting-Plugins-{Guid.NewGuid():N}");
@@ -126,6 +127,23 @@ public sealed class PluginDiscoveryTests : IDisposable
 
         Assert.Equal(PluginLoadFailureKind.ModuleDiscoveryFailed, failure.Kind);
         Assert.Empty(host.Services.GetRequiredService<IPluginCatalog>().Plugins);
+    }
+
+    [Fact]
+    public void Build_CaseVariantsFollowActualDirectoryEntries()
+    {
+        CreateLoadablePluginDirectory("alpha", "sample.first");
+        var distinct = !Directory.Exists(Path.Combine(_root, "ALPHA"));
+        if (distinct) CreateLoadablePluginDirectory("ALPHA", "sample.second");
+        var builder = Host.CreateApplicationBuilder().AddStartupPlugins(options =>
+        {
+            options.PluginDirectories.Add(_root);
+            options.PluginDirectories.Add(Path.Combine(_root, "."));
+        });
+        using var host = builder.BuildModularHost();
+        var catalog = host.Services.GetRequiredService<IPluginCatalog>();
+        Assert.Empty(catalog.Failures);
+        Assert.Equal(distinct ? 2 : 1, catalog.Plugins.Count);
     }
 
     [Fact]

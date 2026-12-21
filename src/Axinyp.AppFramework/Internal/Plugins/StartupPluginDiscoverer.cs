@@ -107,7 +107,13 @@ internal static class StartupPluginDiscoverer
         var result = new List<Candidate>();
         foreach (var root in roots.Where(Directory.Exists).OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
         {
-            foreach (var directory in Directory.EnumerateDirectories(root).OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
+            if (!PluginPaths.IsPlainDirectory(root))
+            {
+                result.Add(Candidate.Fail(root, PluginLoadFailureKind.ManifestInvalid, "插件根目录不能是链接或无法验证的目录。"));
+                continue;
+            }
+            foreach (var directory in Directory.EnumerateDirectories(root).OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                         .ThenBy(path => path, StringComparer.Ordinal))
                 result.Add(ReadCandidate(directory, diagnostics));
         }
         return result;
@@ -116,7 +122,10 @@ internal static class StartupPluginDiscoverer
     private static Candidate ReadCandidate(string directory, ICollection<StartupPluginDiagnostic> diagnostics)
     {
         var manifestPath = Path.Combine(directory, "plugin.json");
-        if (!File.Exists(manifestPath))
+        var verification = PluginPaths.VerifyFile(directory, manifestPath);
+        if (verification is PluginPaths.Verification.Link or PluginPaths.Verification.Unverifiable)
+            return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid, "插件目录或 plugin.json 经过链接或无法验证归属。");
+        if (verification == PluginPaths.Verification.Missing || !File.Exists(manifestPath))
             return Candidate.Fail(directory, PluginLoadFailureKind.ManifestMissing, "未找到 plugin.json。");
 
         var required = true;
@@ -166,10 +175,9 @@ internal static class StartupPluginDiscoverer
                     "EntryAssembly 必须是插件目录内的 .dll 文件。", manifest.Id, manifest.EntryAssembly, required);
 
             var assemblyPath = Path.GetFullPath(Path.Combine(directory, manifest.EntryAssembly));
-            var root = Path.GetFullPath(directory) + Path.DirectorySeparatorChar;
-            if (!assemblyPath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            if (PluginPaths.VerifyFile(directory, assemblyPath) is PluginPaths.Verification.Link or PluginPaths.Verification.Unverifiable)
                 return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid,
-                    "EntryAssembly 越出了插件目录。", manifest.Id, manifest.EntryAssembly, required);
+                    "EntryAssembly 经过链接或无法验证归属。", manifest.Id, manifest.EntryAssembly, required);
             if (manifest.Dependencies is null || manifest.Dependencies.Any(string.IsNullOrWhiteSpace)
                 || manifest.Dependencies.Contains(manifest.Id, StringComparer.OrdinalIgnoreCase))
                 return Candidate.Fail(directory, PluginLoadFailureKind.ManifestInvalid,
@@ -240,7 +248,6 @@ internal static class StartupPluginDiscoverer
         // JSON 显式 null 会绕过属性初始值：按「未声明」处理，避免发现流程抛出非 JsonException。
         if (manifest.Resources is null || manifest.Resources.Count == 0) return true;
 
-        var root = Path.GetFullPath(directory) + Path.DirectorySeparatorChar;
         foreach (var (key, relativePath) in manifest.Resources)
         {
             if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(relativePath))
@@ -255,7 +262,7 @@ internal static class StartupPluginDiscoverer
                 return false;
             }
 
-            if (!TryResolveResource(directory, root, key, relativePath, out var path, out error))
+            if (!TryResolveResource(directory, key, relativePath, out var path, out error))
                 return false;
 
             resolved[key] = path;
@@ -266,7 +273,6 @@ internal static class StartupPluginDiscoverer
 
     private static bool TryResolveResource(
         string directory,
-        string root,
         string key,
         string relativePath,
         out string path,
@@ -286,26 +292,17 @@ internal static class StartupPluginDiscoverer
             return false;
         }
 
-        if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+        switch (PluginPaths.VerifyFile(directory, path))
         {
-            error = $"Resources 的路径 '{key}' 越出了插件目录。";
-            return false;
-        }
-
-        if (!File.Exists(path))
-        {
-            error = $"Resources 声明的资源文件 '{key}' 不存在。";
-            return false;
-        }
-
-        switch (VerifyNoReparsePoint(directory, path))
-        {
-            // 词法路径在目录内不代表物理归属：符号链接或目录联接可能把读取引到目录外。
-            case PathVerification.ReparsePoint:
+            case PluginPaths.Verification.Missing:
+            case PluginPaths.Verification.Clear when !File.Exists(path):
+                error = $"Resources 声明的资源文件 '{key}' 不存在。";
+                return false;
+            case PluginPaths.Verification.Link:
                 error = $"Resources 的路径 '{key}' 不能经过符号链接或目录联接。";
                 return false;
             // 「无法验证」不能当作「验证通过」：按清单非法拒绝，避免把不确定的归属交给运行时。
-            case PathVerification.Unverifiable:
+            case PluginPaths.Verification.Unverifiable:
                 error = $"Resources 的路径 '{key}' 无法验证归属。";
                 return false;
         }
@@ -327,44 +324,8 @@ internal static class StartupPluginDiscoverer
         }
     }
 
-    private enum PathVerification
-    {
-        Clear,
-        ReparsePoint,
-        Unverifiable,
-    }
-
-    private static PathVerification VerifyNoReparsePoint(string directory, string path)
-    {
-        var relative = Path.GetRelativePath(directory, path);
-        var current = directory;
-        foreach (var segment in relative.Split(
-                     [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
-                     StringSplitOptions.RemoveEmptyEntries))
-        {
-            current = Path.Combine(current, segment);
-            try
-            {
-                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                    return PathVerification.ReparsePoint;
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
-                                                  or System.Security.SecurityException)
-            {
-                // 校验期间被删除或属性不可读：结论不可信，交由调用方拒绝该插件而非静默放行。
-                return PathVerification.Unverifiable;
-            }
-        }
-
-        return PathVerification.Clear;
-    }
-
     private static void RemoveDuplicateIds(List<Candidate> candidates, List<PluginLoadFailure> failures)
     {
-        // 同一物理目录被重叠的根目录重复扫到时只保留第一份：这是配置冗余而非 ID 冲突。
-        var seenDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        candidates.RemoveAll(candidate => !seenDirectories.Add(Path.GetFullPath(candidate.Directory)));
-
         // 真正不同目录声明同一 ID 属于无法自动仲裁的冲突：整组拒绝并逐一记录，避免静默偏袒任一方。
         foreach (var group in candidates.GroupBy(c => c.Manifest!.Id, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
         {
@@ -416,7 +377,10 @@ internal static class StartupPluginDiscoverer
 
     private static StartupPluginLoadHandle Load(Candidate candidate, IEnumerable<Assembly> shared)
     {
-        if (!File.Exists(candidate.AssemblyPath))
+        var verification = PluginPaths.VerifyFile(candidate.Directory, candidate.AssemblyPath);
+        if (verification is PluginPaths.Verification.Link or PluginPaths.Verification.Unverifiable)
+            throw new InvalidOperationException("装载前无法确认入口程序集归属。");
+        if (verification == PluginPaths.Verification.Missing || !File.Exists(candidate.AssemblyPath))
             throw new PluginEntryAssemblyMissingException("找不到入口程序集。");
 
         var context = new StartupPluginLoadContext(candidate.AssemblyPath, shared);

@@ -30,7 +30,7 @@ internal sealed class StartupPluginState : IDisposable
     {
         foreach (var directory in options.PluginDirectories)
         {
-            if (!_discoveryOptions.PluginDirectories.Contains(directory, StringComparer.OrdinalIgnoreCase))
+            if (!_discoveryOptions.PluginDirectories.Any(root => PluginPaths.SameDirectory(root, directory)))
                 _discoveryOptions.PluginDirectories.Add(directory);
         }
 

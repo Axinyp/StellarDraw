@@ -3,6 +3,9 @@ namespace Axinyp.AppFramework.Abstractions.Wpf;
 /// <summary>导航操作结果。取消和失败均不会修改区域当前内容。</summary>
 public sealed record NavigationResult(bool Succeeded, bool Cancelled = false, string? ErrorMessage = null)
 {
+    // 结果声明拥有稳定编号；各 Shell 的日志目录复用它，不反向依赖具体适配器。
+    internal const int CancelledEventId = 1101;
+
     /// <summary>稳定失败分类；不会包含原始异常。</summary>
     public NavigationFailureKind FailureKind { get; init; }
 
@@ -27,7 +30,7 @@ public sealed record NavigationResult(bool Succeeded, bool Cancelled = false, st
     {
         FailureKind = NavigationFailureKind.Cancelled,
         DiagnosticCode = "navigation.cancelled",
-        EventId = WpfHostingEventIds.NavigationCancelled.Id
+        EventId = CancelledEventId
     };
 
     /// <summary>

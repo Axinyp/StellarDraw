@@ -13,6 +13,69 @@ public sealed class PluginLifecycleServiceTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"Axinyp-PluginService-{Guid.NewGuid():N}");
 
     [Fact]
+    public async Task Collaboration_CancellationCallbackRejectsSelfUnloadBeforeBusyWriterGate()
+    {
+        var builder = CreateBuilder(out _);
+        var directory = CreatePluginDirectory("cancel", "sample.cancel", "collaboration.on", "nested-command.on");
+        using var host = builder.BuildModularHost();
+        await host.StartAsync();
+        var plugins = host.Services.GetRequiredService<IPluginLifecycleService>();
+        var commands = host.Services.GetRequiredService<ICommandRegistry>();
+        Assert.True((await plugins.LoadAsync(directory)).Succeeded);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var attempt = new TaskCompletionSource<Task<PluginUnloadResult>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var command = commands.Register(new("host.unload", "Unload"), async token =>
+        {
+            using var registration = token.Register(() => attempt.TrySetResult(plugins.UnloadAsync("sample.cancel")));
+            started.SetResult();
+            await release.Task;
+        });
+        var execution = commands.ExecuteAsync("sample.run");
+        Task<PluginUnloadResult> unloading;
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            unloading = plugins.UnloadAsync("sample.cancel");
+            var result = await attempt.Task.Unwrap().WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal("self-wait", result.FailureStage);
+            Assert.False(unloading.IsCompleted);
+            Assert.False(commands.CanExecute("sample.run"));
+        }
+        finally { release.TrySetResult(); }
+        Assert.True(await execution.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(PluginUnloadConclusion.Released, (await unloading.WaitAsync(TimeSpan.FromSeconds(10))).Conclusion);
+        await host.StopAsync();
+    }
+
+    [Fact]
+    public async Task Collaboration_NestedCommandCannotUnloadItsCallingPluginOrStopItsHost()
+    {
+        var builder = CreateBuilder(out _);
+        var directory = CreatePluginDirectory("nested", "sample.nested", "collaboration.on", "nested-command.on");
+        using var host = builder.BuildModularHost();
+        await host.StartAsync();
+        var plugins = host.Services.GetRequiredService<IPluginLifecycleService>();
+        var commands = host.Services.GetRequiredService<ICommandRegistry>();
+        Assert.True((await plugins.LoadAsync(directory)).Succeeded);
+        PluginUnloadResult? rejected = null;
+        using var command = commands.Register(new("host.unload", "Unload"), async _ =>
+        {
+            await Task.Yield();
+            rejected = await plugins.UnloadAsync("SAMPLE.NESTED").WaitAsync(TimeSpan.FromSeconds(3));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await host.StopAsync().WaitAsync(TimeSpan.FromSeconds(3)));
+        });
+        Assert.True(await commands.ExecuteAsync("sample.run"));
+        Assert.Equal(PluginUnloadConclusion.Failed, rejected!.Conclusion);
+        Assert.Equal("self-wait", rejected.FailureStage);
+        Assert.True(commands.CanExecute("sample.run"));
+        Assert.Equal(PluginRuntimeState.Active, Assert.Single(plugins.GetPlugins()).State);
+        Assert.Equal(PluginUnloadConclusion.Released, (await plugins.UnloadAsync("sample.nested")).Conclusion);
+        await host.StopAsync();
+    }
+
+    [Fact]
     public async Task LoadAsync_ActivatesPlugin_AndRefreshesCatalogs()
     {
         var builder = CreateBuilder(out _);
@@ -63,6 +126,7 @@ public sealed class PluginLifecycleServiceTests : IDisposable
     }
 
     [Fact]
+    [Trait("Suite", "PortableFileSystem")]
     public async Task UnloadAsync_ReleasesPlugin_AndRemovesCatalogEntries()
     {
         var builder = CreateBuilder(out _);
@@ -232,6 +296,7 @@ public sealed class PluginLifecycleServiceTests : IDisposable
     }
 
     [Fact]
+    [Trait("Suite", "PortableFileSystem")]
     public async Task UnloadAsync_WhenReferenceRetained_ReportsUnconfirmed_AndEmits1048()
     {
         var builder = CreateBuilder(out var logger);
@@ -249,6 +314,11 @@ public sealed class PluginLifecycleServiceTests : IDisposable
             Assert.Contains(logger.Entries, entry => entry.EventId.Id == 1048);
             Assert.False((await service.ReloadAsync("sample.retained")).Succeeded);
             Assert.Equal("restart-required", (await service.LoadAsync(directory)).FailureStage);
+            if (!Directory.Exists(Path.Combine(_root, "RETAINED")))
+            {
+                var distinct = CreatePluginDirectory("RETAINED", "sample.distinct");
+                Assert.True((await service.LoadAsync(distinct)).Succeeded);
+            }
             var alternate = CreatePluginDirectory("alternate", "SAMPLE.RETAINED", "record-construct.on");
             Assert.Equal("restart-required", (await service.LoadAsync(alternate)).FailureStage);
             Assert.False(File.Exists(Path.Combine(alternate, "constructed.txt")));
@@ -626,6 +696,57 @@ public sealed class PluginLifecycleServiceTests : IDisposable
         Assert.True(File.Exists(Path.Combine(directory, "ended")));
         Assert.True(File.Exists(Path.Combine(directory, "command-ended")));
         Assert.False(commands.CanExecute("sample.run"));
+    }
+
+    [Fact]
+    [Trait("Suite", "PortableFileSystem")]
+    public async Task LoadAsync_RequiresDirectChildAndPreservesFileSystemCaseSemantics()
+    {
+        var allowed = Directory.CreateDirectory(Path.Combine(_root, "root")).FullName;
+        var other = Path.Combine(_root, "ROOT");
+        var distinct = !Directory.Exists(other);
+        var builder = Host.CreateApplicationBuilder().AddStartupPluginsFromDirectory(allowed + Path.DirectorySeparatorChar);
+        using var host = builder.BuildModularHost();
+        await host.StartAsync();
+        var service = host.Services.GetRequiredService<IPluginLifecycleService>();
+        var first = CreatePluginDirectory("root/one", "sample.first");
+        var sibling = CreatePluginDirectory("root-extra/one", "sample.sibling");
+        var nested = CreatePluginDirectory("root/nested/one", "sample.nested");
+        Assert.Equal("path", (await service.LoadAsync(sibling)).FailureStage);
+        Assert.Equal("path", (await service.LoadAsync(nested)).FailureStage);
+        Assert.True((await service.LoadAsync(Path.Combine(first, ".") + Path.DirectorySeparatorChar)).Succeeded);
+        Assert.Equal("duplicate-id", (await service.LoadAsync(first)).FailureStage);
+        if (distinct)
+        {
+            var outside = CreatePluginDirectory("ROOT/one", "sample.outside");
+            Assert.Equal("path", (await service.LoadAsync(outside)).FailureStage);
+            var second = CreatePluginDirectory("root/ONE", "sample.second");
+            Assert.True((await service.LoadAsync(second)).Succeeded);
+        }
+        else
+        {
+            var alias = await service.LoadAsync(Path.Combine(other, "ONE"));
+            Assert.Equal("duplicate-id", alias.FailureStage);
+            Assert.Equal("sample.first", alias.PluginId);
+            Assert.Contains("插件目录", alias.Message);
+        }
+        await host.StopAsync();
+    }
+
+    [Fact]
+    [Trait("Suite", "PortableFileSystem")]
+    public async Task LoadAsync_MergesConfiguredRootsWithoutCollapsingDistinctCaseVariants()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(_root, "root")).FullName;
+        var alternate = Directory.CreateDirectory(Path.Combine(_root, "ROOT")).FullName;
+        var builder = Host.CreateApplicationBuilder().AddStartupPluginsFromDirectory(root)
+            .AddStartupPluginsFromDirectory(alternate);
+        using var host = builder.BuildModularHost();
+        await host.StartAsync();
+        var service = host.Services.GetRequiredService<IPluginLifecycleService>();
+        Assert.True((await service.LoadAsync(CreatePluginDirectory("root/a", "sample.a"))).Succeeded);
+        Assert.True((await service.LoadAsync(CreatePluginDirectory("ROOT/b", "sample.b"))).Succeeded);
+        await host.StopAsync();
     }
 
     private HostApplicationBuilder CreateBuilder(out RecordingLoggerProvider logger)

@@ -57,6 +57,8 @@ internal sealed class PluginResourceProvider : IResourceProvider
             return false;
         }
 
-        return _resources.TryGetValue(key, out path!);
+        return _resources.TryGetValue(key, out path!)
+            && PluginPaths.VerifyFile(_handle.Descriptor.Directory, path) == PluginPaths.Verification.Clear
+            && File.Exists(path);
     }
 }

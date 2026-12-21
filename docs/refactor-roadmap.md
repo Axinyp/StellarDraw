@@ -2,6 +2,8 @@
 
 > 本文描述长期目标与边界；各分期的完成度、证据与待办以 [PROGRESS.md](../PROGRESS.md) 为准（由 `docs/progress/plan.json` 生成）。
 
+**当前执行版：[框架演进计划 V1.2](framework-evolution-plan.md#当前推进)**（2026-12-19）。D1-0 和 D1-1 已通过 Windows 与 Linux 的适用验收。当前推进 D1-2，已处理回调自等待，下一步验证停止超时与延迟清理。下文 P0 等编号描述双主线历史分期，不替代框架执行顺序。
+
 ## 当前目标
 
 StellarDraw 同时承担两条主线：

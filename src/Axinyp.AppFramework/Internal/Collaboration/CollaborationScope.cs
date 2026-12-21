@@ -80,22 +80,28 @@ internal sealed partial class CollaborationScope(CollaborationHub hub, string? p
         {
             CheckOpen();
             _uses++;
-            return new(this);
+            return hub.Current.Value = new Lease(this, hub.Current.Value);
         }
     }
 
-    private void Leave()
+    private void Leave(Lease? parent)
     {
+        hub.Current.Value = parent;
         lock (hub.Gate)
         {
             if (--_uses == 0 && _closing) _idle.TrySetResult();
         }
     }
 
-    private readonly struct Lease(CollaborationScope owner) : IDisposable
+    internal sealed class Lease(CollaborationScope owner, Lease? parent) : IDisposable
     {
-        public CancellationToken Token => owner._stopping.Token;
-        public void Dispose() => owner.Leave();
+        private CollaborationScope? _owner = owner;
+        internal CollaborationScope? Owner => Volatile.Read(ref _owner);
+        internal Lease? Parent { get; } = parent;
+        public CancellationToken Token => Owner!._stopping.Token;
+
+        // 子任务可能已捕获旧 ExecutionContext。共享节点失效后不再阻止退出，也不保留容器。
+        public void Dispose() => Interlocked.Exchange(ref _owner, null)?.Leave(Parent);
     }
 
     public IDisposable Subscribe<T>(Func<T, CancellationToken, Task> handler)

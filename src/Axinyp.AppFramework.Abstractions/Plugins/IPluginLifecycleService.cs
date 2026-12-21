@@ -23,6 +23,7 @@ public interface IPluginLifecycleService
     /// <summary>
     /// 停止并卸载运行期装载的插件，执行受控 GC 与弱引用检查。
     /// 启动期发现的插件由宿主统一管理，不能单独卸载。存在活动依赖方时返回 dependency，不级联卸载。
+    /// 当前协作调用链仍占用目标插件时，返回 self-wait，不启动卸载；可在回调返回后重试。
     /// </summary>
     Task<PluginUnloadResult> UnloadAsync(string pluginId, CancellationToken cancellationToken = default);
 

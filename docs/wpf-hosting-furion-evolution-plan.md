@@ -1,6 +1,7 @@
 # Axinyp.AppFramework × Furion Microkernel：架构吸收与产品演化方案
 
-> 版本：V1.1  
+> **历史参考：V1.1**。当前实施顺序与验收标准见 [框架演进计划 V1.2](framework-evolution-plan.md#当前推进)。
+>
 > 日期：2026-11-30  
 > 定位：基于 Furion `microkernel` 分支公开设计进行架构对标，为 Axinyp.AppFramework 和星算白板制定可执行的演进路线。
 

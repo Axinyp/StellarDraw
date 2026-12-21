@@ -27,7 +27,15 @@ public sealed class SettingsStoreOptions
     /// <summary>
     /// 解析当前配置对应的设置文件完整路径。
     /// </summary>
-    public string GetFilePath() => Path.Combine(
-        DirectoryPath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ApplicationName),
-        FileName);
+    public string GetFilePath()
+    {
+        if (DirectoryPath is not null) return Path.Combine(DirectoryPath, FileName);
+
+        // 首次启动时 XDG_DATA_HOME 可能尚未创建。只解析路径，实际创建交给写入操作。
+        var data = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolderOption.DoNotVerify);
+        if (!Path.IsPathFullyQualified(data))
+            throw new InvalidOperationException("无法确定本地应用数据目录，请显式指定 DirectoryPath。");
+        return Path.Combine(data, ApplicationName, FileName);
+    }
 }

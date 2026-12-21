@@ -33,6 +33,14 @@ var registration = commands.Register(
 | `IBackgroundTasks` | 按所有者隔离任务 ID，线程池执行，`Running` 查询、`Cancel` 请求取消。等待返回任务处理异常；任务必须响应取消。 |
 | `IInteractionService` | 确认处理器由宿主独占，未安装时返回 false；通知通过 `AppNotification` 消息分发。业务接口不依赖 WPF。 |
 
+### 回调内的退出请求
+
+停止和卸载要先等正在执行的协作回调结束。命令、订阅或后台任务需要退出时，应把请求交给外层协调者，然后返回；不要在回调中等待自己的退出结果。
+
+- 在当前宿主的协作调用链内，`BuildModularHost()` 返回的宿主拒绝 `StopAsync`、`Dispose` 和 `DisposeAsync`，抛出 `InvalidOperationException`，不启动停止或释放流程。其他宿主不受影响。
+- 运行期插件仍被当前调用链占用时，`UnloadAsync` 返回 `Failed`，`FailureStage` 为 `self-wait`。这是拒绝本次请求，不是卸载失败后的重装禁令。外层已在卸载时，原请求继续负责清理。
+- 判断依赖正常流动的 `ExecutionContext`，覆盖嵌套调用，回调结束后失效。不要通过自行取用底层 Generic Host 或抑制上下文流动绕过检查。此保护不处理任意跨线程等待环，也不保证忽略取消的任务能在期限内结束。
+
 ### WPF Shell 接线
 
 ```csharp

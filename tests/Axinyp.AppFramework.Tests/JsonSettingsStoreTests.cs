@@ -4,9 +4,23 @@ using Axinyp.AppFramework.Settings;
 
 namespace Axinyp.AppFramework.Tests;
 
+[Trait("Suite", "PortableFileSystem")]
 public sealed class JsonSettingsStoreTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), $"Axinyp-WpfHosting-Settings-{Guid.NewGuid():N}");
+
+    [Fact]
+    public void DefaultPath_IsAbsoluteAndSideEffectFree_AndExplicitDirectoryTakesPrecedence()
+    {
+        var options = new SettingsStoreOptions { ApplicationName = $"Axinyp-Probe-{Guid.NewGuid():N}" };
+        var path = options.GetFilePath();
+        Assert.True(Path.IsPathFullyQualified(path));
+        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolderOption.DoNotVerify), options.ApplicationName, options.FileName), path);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(path)));
+        options.DirectoryPath = _directory;
+        Assert.Equal(Path.Combine(_directory, options.FileName), options.GetFilePath());
+    }
 
     [Fact]
     public async Task SetGetAndRemove_RoundTripsPreferenceAcrossStoreInstances()
@@ -58,6 +72,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
     }
 
     [Fact]
+    [Trait("Platform", "Windows")]
     public async Task Set_WhenPersistFails_RollsBackMemoryAndCleansTempFiles()
     {
         var store = CreateStore();
@@ -84,6 +99,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    [Trait("Platform", "Windows")]
     public async Task ReplaceFile_WhenTemporarilyLocked_RetriesOrHonorsCancellation(bool cancel)
     {
         if (!OperatingSystem.IsWindows()) return;
@@ -184,6 +200,76 @@ public sealed class JsonSettingsStoreTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() => unsafeStore.GetAsync("theme", "").AsTask());
         Assert.Equal(original, await File.ReadAllBytesAsync(path));
         Assert.Single(Directory.GetFiles(_directory));
+    }
+
+    [Fact]
+    public async Task UnreadablePath_DoesNotCacheEmptySettingsOrOverwriteRecoveredPreferences()
+    {
+        var store = CreateStore();
+        var path = Path.Combine(_directory, "settings.json");
+        Directory.CreateDirectory(path); // 同名目录不是不存在的文件，也不能作为设置文件读写。
+        Assert.Equal("default", await store.GetAsync("theme", "default"));
+        var failure = await Record.ExceptionAsync(() => store.SetAsync("language", "zh").AsTask());
+        Assert.True(failure is IOException or UnauthorizedAccessException);
+        Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
+
+        Directory.Delete(path);
+        await CreateStore().SetAsync("theme", "dark");
+        await store.SetAsync("language", "en");
+        var reloaded = CreateStore();
+        Assert.Equal("dark", await reloaded.GetAsync("theme", "default"));
+        Assert.Equal("en", await reloaded.GetAsync("language", ""));
+    }
+
+    [Fact]
+    public async Task Migration_WhenReplaceFails_RetriesFromOriginalFileAndCleansTempFiles()
+    {
+        var path = Path.Combine(_directory, "settings.json");
+        var backup = path + ".original";
+        await CreateStore().SetAsync("count", 10);
+        var original = await File.ReadAllBytesAsync(path);
+        var attempts = 0;
+        var store = Versioned(2, new Migration(1, values =>
+        {
+            values["count"] = JsonSerializer.SerializeToElement(values["count"].GetInt32() + 1);
+            if (++attempts != 1) return;
+            // 在读取成功后制造替换冲突，不假定独占打开文件在所有平台都能阻止 rename。
+            File.Move(path, backup);
+            Directory.CreateDirectory(path);
+        }));
+        var error = await Record.ExceptionAsync(() => store.GetAsync("count", 0).AsTask());
+        Assert.True(error is IOException or UnauthorizedAccessException);
+        Assert.Equal(original, await File.ReadAllBytesAsync(backup));
+        Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
+        Directory.Delete(path);
+        File.Move(backup, path);
+        Assert.Equal(11, await store.GetAsync("count", 0));
+        Assert.Equal(2, attempts);
+        Assert.Equal(11, await Versioned(2).GetAsync("count", 0));
+        Assert.Single(Directory.GetFiles(_directory));
+    }
+
+    [Fact]
+    public async Task Save_WhenTargetIsDirectory_RollsBackChangesBeforeRetry()
+    {
+        var store = CreateStore();
+        await store.SetAsync("theme", "dark");
+        var path = Path.Combine(_directory, "settings.json");
+        var backup = path + ".original";
+        File.Move(path, backup);
+        Directory.CreateDirectory(path);
+        var update = await Record.ExceptionAsync(() => store.SetAsync("theme", "blue").AsTask());
+        Assert.True(update is IOException or UnauthorizedAccessException);
+        Assert.Equal("dark", await store.GetAsync("theme", "default"));
+        var remove = await Record.ExceptionAsync(() => store.RemoveAsync("theme").AsTask());
+        Assert.True(remove is IOException or UnauthorizedAccessException);
+        Assert.Equal("dark", await store.GetAsync("theme", "default"));
+        Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
+
+        Directory.Delete(path);
+        File.Move(backup, path);
+        await store.SetAsync("other", true);
+        Assert.Equal("dark", await CreateStore().GetAsync("theme", "default"));
     }
 
     private ISettingsStore Versioned(int version, params ISettingsMigration[] migrations)

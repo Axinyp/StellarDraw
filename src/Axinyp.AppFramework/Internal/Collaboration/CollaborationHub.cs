@@ -12,6 +12,19 @@ internal sealed class CollaborationHub : IDisposable, IAsyncDisposable
     private bool _stopping;
     internal CollaborationScope Host { get; }
 
+    // 每个宿主独立跟踪异步调用链。嵌套的宿主命令可能仍占用上层插件，不能只检查栈顶。
+    internal readonly AsyncLocal<CollaborationScope.Lease?> Current = new();
+
+    internal bool IsExecuting(string? pluginId = null)
+    {
+        for (var lease = Current.Value; lease is not null; lease = lease.Parent)
+        {
+            if (lease.Owner is { } owner && (pluginId is null ||
+                string.Equals(owner.PluginId, pluginId, StringComparison.OrdinalIgnoreCase))) return true;
+        }
+        return false;
+    }
+
     public CollaborationHub(ILogger<CollaborationHub>? logger = null)
     {
         _logger = logger;

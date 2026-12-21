@@ -85,6 +85,7 @@ public static class HostApplicationBuilderExtensions
     /// <item><description>把冻结后的 <see cref="IModuleCatalog"/> 写入容器，供运行时生命周期与诊断层读取；</description></item>
     /// <item><description>若存在启动期插件状态，则把插件目录结果并入最终宿主并返回可感知插件生命周期的 Host 包装器。</description></item>
     /// </list>
+    /// 返回的宿主会拒绝从自身在途协作回调内停止或释放；请在回调返回后由外层协调退出。
     /// 该方法是“模块世界”进入“运行时世界”的唯一入口，调用后不应再继续追加模块或插件。
     /// </summary>
     public static IHost BuildModularHost(this HostApplicationBuilder builder)
@@ -148,6 +149,7 @@ public static class HostApplicationBuilderExtensions
             }
 
             host = builder.Build();
+            var collaboration = host.Services.GetRequiredService<CollaborationHub>();
 
             if (hasPluginState)
             {
@@ -170,12 +172,10 @@ public static class HostApplicationBuilderExtensions
                     pluginResourceCatalog!.RemoveRuntime(handle);
                 }
                 pluginState.LogAssemblyFailures(loggerFactory.CreateLogger("Axinyp.AppFramework.PluginDiscovery"));
-                var wrapper = new PluginAwareHost(host, pluginState);
-                host = null;
-                return wrapper;
+                host = new PluginAwareHost(host, pluginState);
             }
 
-            var built = host;
+            var built = new CollaborationHost(host, collaboration);
             host = null;
             return built;
         }

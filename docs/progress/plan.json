@@ -3,13 +3,200 @@
   "title": "StellarDraw 实施进度",
   "tracks": [
     {
+      "id": "framework-evolution",
+      "title": "基础框架 V1.2（当前执行版）",
+      "items": [
+        {
+          "id": "framework.d1-0",
+          "title": "D1-0 · 恢复可复现构建",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": "src/Axinyp.AppFramework/PublicAPI.Shipped.txt",
+              "pattern": "HostApplicationBuilderExtensions\\.BuildModularHost"
+            },
+            {
+              "type": "contains",
+              "path": "src/Axinyp.AppFramework/PublicAPI.Unshipped.txt",
+              "pattern": "^#nullable enable"
+            },
+            {
+              "type": "contains",
+              "path": ".github/workflows/ci.yml",
+              "pattern": "git ls-files --error-unmatch"
+            },
+            {
+              "type": "contains",
+              "path": ".github/workflows/ci.yml",
+              "pattern": "Consumer restored a different package"
+            },
+            {
+              "type": "contains",
+              "path": "docs/framework-evolution-plan.md",
+              "pattern": "#### D1-0 验收记录"
+            }
+          ],
+          "note": "[本地验收](docs/framework-evolution-plan.md#d1-0-验收记录)：框架 Release 干净构建零警告、零错误，Core 213 项、WPF 148 项全部通过，三包哈希一致，独立消费编译通过。"
+        },
+        {
+          "id": "framework.d1-1",
+          "title": "D1-1 · 中立契约与平台边界",
+          "status": "done",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": "tools/verify/package-boundaries.ps1",
+              "pattern": "Test-Consumer \\$core net11.0-windows"
+            },
+            {
+              "type": "contains",
+              "path": "tools/verify/package-boundaries/SharedModule/ReportModule.cs",
+              "pattern": "reports.export"
+            },
+            {
+              "type": "contains",
+              "path": "tools/verify/package-boundaries/Consumer/HostProbe.cs",
+              "pattern": "StartModularHostAsync"
+            },
+            {
+              "type": "contains",
+              "path": ".github/workflows/ci.yml",
+              "pattern": "package-boundaries-linux:"
+            },
+            {
+              "type": "contains",
+              "path": "docs/framework-evolution-plan.md",
+              "pattern": "#### D1-1 包消费验证"
+            },
+            {
+              "type": "contains",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/PluginPaths.cs",
+              "pattern": "SameDirectory"
+            },
+            {
+              "type": "contains",
+              "path": "tests/Axinyp.AppFramework.Tests/PluginResourceTests.cs",
+              "pattern": "Provider_RejectsDirectoryReplacedByLinkAfterDiscovery"
+            },
+            {
+              "type": "contains",
+              "path": "tests/Axinyp.AppFramework.Tests/JsonSettingsStoreTests.cs",
+              "pattern": "UnreadablePath_DoesNotCacheEmptySettingsOrOverwriteRecoveredPreferences"
+            },
+            {
+              "type": "contains",
+              "path": ".github/workflows/ci.yml",
+              "pattern": "Suite=PortableFileSystem"
+            },
+            {
+              "type": "contains",
+              "path": "tools/verify/package-boundaries/PortableContracts/PortableContracts.csproj",
+              "pattern": "NavigationResult\\.cs"
+            },
+            {
+              "type": "contains",
+              "path": "tools/verify/package-boundaries/Consumer/WpfPresentation.cs",
+              "pattern": "ShowDialogAsync<FormatDialog>"
+            },
+            {
+              "type": "contains",
+              "path": "tools/verify/package-boundaries/Consumer/HostProbe.cs",
+              "pattern": "navigation veto"
+            },
+            {
+              "type": "contains",
+              "path": "tools/verify/package-boundaries/Consumer/LinuxSettingsProbe.cs",
+              "pattern": "File\\.SetUnixFileMode"
+            },
+            {
+              "type": "contains",
+              "path": "docs/framework-evolution-plan.md",
+              "pattern": "#### D1-1 双平台验收"
+            },
+            {
+              "type": "contains",
+              "path": ".github/workflows/ci.yml",
+              "pattern": "Suite!=PortableFileSystem&Platform!=Windows"
+            }
+          ],
+          "note": "[双平台验收](docs/framework-evolution-plan.md#d1-1-双平台验收)通过：同批包 Windows 5/5、Linux 2/2；非 root 环境已验证目录大小写、默认设置路径和权限恢复。WindowsDesktop 传递依赖留待 D1-4。"
+        },
+        {
+          "id": "framework.d1-2",
+          "title": "D1-2 · 停止、卸载和任务可靠性",
+          "status": "partial",
+          "scope": "current",
+          "evidence": [
+            {
+              "type": "contains",
+              "path": "src/Axinyp.AppFramework/Internal/Collaboration/CollaborationHost.cs",
+              "pattern": "CheckForSelfWait"
+            },
+            {
+              "type": "contains",
+              "path": "src/Axinyp.AppFramework/Internal/Plugins/PluginLifecycleService.cs",
+              "pattern": "self-wait"
+            },
+            {
+              "type": "contains",
+              "path": "tests/Axinyp.AppFramework.Tests/CollaborationTests.cs",
+              "pattern": "Command_RejectsOwnHostStopBeforeShutdownButAllowsAnotherHost"
+            },
+            {
+              "type": "contains",
+              "path": "tests/Axinyp.AppFramework.Tests/CollaborationTests.cs",
+              "pattern": "BackgroundTask_FinishedLeaseDoesNotBlockLaterStopInCapturedContext"
+            },
+            {
+              "type": "contains",
+              "path": "tests/Axinyp.AppFramework.Tests/PluginLifecycleServiceTests.cs",
+              "pattern": "Collaboration_NestedCommandCannotUnloadItsCallingPluginOrStopItsHost"
+            },
+            {
+              "type": "contains",
+              "path": "tests/Axinyp.AppFramework.Tests/PluginLifecycleServiceTests.cs",
+              "pattern": "Collaboration_CancellationCallbackRejectsSelfUnloadBeforeBusyWriterGate"
+            }
+          ],
+          "note": "[协作回调自等待](docs/framework-evolution-plan.md#d1-2-协作回调自等待)已处理，Windows 376/376、Linux 225/225。下一步：阻塞取消回调、忽略取消、超时后保留在用依赖与唯一清理责任。"
+        },
+        {
+          "id": "framework.d1-3",
+          "title": "D1-3 · 生产诊断与性能基线",
+          "status": "todo",
+          "scope": "future",
+          "evidence": [],
+          "note": "记录阻塞者、性能分布、GC 暂停和长期运行趋势。"
+        },
+        {
+          "id": "framework.d1-4",
+          "title": "D1-4 · 公共契约、包与升级兼容",
+          "status": "todo",
+          "scope": "future",
+          "evidence": [],
+          "note": "依据 D1-1 证据调整包边界，验证旧二进制兼容及回退。"
+        },
+        {
+          "id": "framework.d2",
+          "title": "D2 · StellarDraw 首条业务链路",
+          "status": "todo",
+          "scope": "future",
+          "evidence": [],
+          "note": "D1-0 通过后先验证保存命令、取消和退出，保留文档一致性约束。"
+        }
+      ]
+    },
+    {
       "id": "engineering",
       "title": "工程入口与边界",
       "items": [
         {
           "id": "p0.solutions",
           "title": "三个活动 solution 与联合视图可独立构建",
-          "status": "done",
+          "status": "partial",
           "scope": "current",
           "evidence": [
             {
@@ -30,7 +217,7 @@
               "pattern": "Build combined solution smoke"
             }
           ],
-          "note": "P0；联合视图只做 no-restore smoke。"
+          "note": "D1-0 已验证框架独立构建；仍须复核 WhiteBoard 和 StellarDraw 联合视图，不能只凭入口文件判定完成。"
         },
         {
           "id": "p0.ci",
@@ -1138,7 +1325,7 @@
               "path": "docs/wpf-hosting-furion-evolution-plan.md"
             }
           ],
-          "note": "只吸收 Manifest/Scope/ALC；不照搬 Reload 语义。"
+          "note": "V1.1 保留为历史对标，当前框架推进顺序见 V1.2。"
         },
         {
           "id": "eng.progress-checklist",

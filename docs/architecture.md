@@ -1,5 +1,7 @@
 # 架构说明
 
+> 框架的当前实施顺序与验收标准见 [V1.2 执行计划](framework-evolution-plan.md#当前推进)。本文描述架构边界，不以目标设计替代已验证能力。
+
 ## 双主线与解决方案视图
 
 仓库同时维护 Axinyp 基础设施和 StellarDraw/WhiteBoard 产品：
@@ -117,52 +119,56 @@
 
 ## UI Shell 依赖边界
 
-目标：后续增加非 WPF Shell（Avalonia / MAUI）时，核心、业务和插件不需要重写，只新增 Shell 适配器。边界按三层划分，新代码必须落在明确的层里。
+目标：后续增加非 WPF Shell 时，复用核心、业务逻辑和只使用中立契约的插件。视图、平台资源和操作窗口的插件仍需适配。当前只有 WPF 图形实现；通用 .NET 目标不等于已经在其他系统验收。审查证据和迁移顺序见[框架演进计划](framework-evolution-plan.md)。
 
 ### 分层规则
 
 | 层 | 允许引用的类型 | 当前对应内容 | 增加非 WPF Shell 时 |
 | --- | --- | --- | --- |
 | A. 核心层 | BCL 与 `Microsoft.Extensions.*`；禁止任何 UI 框架命名空间 | `Axinyp.AppFramework`（net11.0）、Abstractions 的 net11.0 面、`WhiteBoard.Client.Application.Contracts`、`LegacyAdapters` | 直接复用，不改 |
-| B. UI 中立表示契约 | 禁止 UI 框架类型；只允许 `Type`、`string`、`record`、`Uri`、`Task`、`EventHandler` 等 BCL 类型 | 目前寄居在 `Abstractions/Wpf` 的导航、对话框、UI 贡献与主题契约 | 复用契约，新增 Shell 实现 |
+| B. UI 中立表示契约 | 禁止 UI 框架类型；只允许 `Type`、`string`、`record`、`Uri`、`Task`、`EventHandler` 等 BCL 类型 | 通用目标中的命令贡献、确认与通知；`Abstractions/Wpf` 中的部分导航、对话框等仅为中立化候选 | 复用契约，新增 Shell 实现 |
 | C. Shell 适配器 | 允许对应 UI 框架类型 | `Axinyp.AppFramework.Wpf`、Client 视图与控制 | 新增 `Hosting.Avalonia` / `Hosting.Maui` |
 
-包名保持现状：`Axinyp.AppFramework.*` 的 net11.0 目标是 A 层，net11.0-windows 目标才包含 C 层。在第二个 Shell 立项前不拆包，避免无证据的重构；立项时再拆为「核心 Abstractions + Shell 专属 Abstractions」。
+层次与包不一一对应。`Abstractions` 的 `net11.0` 资产包含 A 层和部分 B 层；`net11.0-windows` 资产还包含 C 层接口并启用 WPF。[包消费实测](framework-evolution-plan.md#d1-1-包消费验证)确认：目标为 `net11.0-windows` 的控制台即使只引用 Core，也会通过 Abstractions 引入 WindowsDesktop；同一台 Windows 机器上使用 `net11.0` 则不会。是否需要桌面运行时取决于目标框架和资产选择，不能只看 Core 的项目文件或消费端的 `UseWPF`。
 
 ### 当前契约归类
 
-已具备 UI 中立性（只有 BCL 类型，可下沉 A/B 层）：
+签名没有直接暴露 WPF 控件，但仍只在 Windows 资产中提供的候选契约（迁移前还要核对语义与对象生命周期）：
 
-- 导航：`INavigationService`、`IViewLocator`、`NavigationContext`、`NavigationKind`、`NavigationResult`、`NavigationFailureKind`、`INavigationAware`、`IConfirmNavigation`。
+- 导航：`INavigationService`、`NavigationContext`、`NavigationKind`、`NavigationResult`、`NavigationFailureKind`、`INavigationAware`、`IConfirmNavigation`。
 - 对话框：`IDialogAware`、`IDialogResult`、`DialogResult`、`DialogParameters`。
-- 贡献与主题：`IWpfUiContributionProvider` 及其记录类型（内容只有 `Type`、`string`、枚举）、`ThemeDescriptor`、`IThemeService` 的方法签名。
-- 说明：`NavigationResult.CancelledByViewModel` 目前引用 `WpfHostingEventIds`，下沉时需把事件编号移到 UI 中立的事件目录。
+- `IViewLocator` 返回的具体视图类型、静态贡献的 `Type` 和 `ThemeDescriptor.ResourceUri` 中的 `pack://` 地址可能绑定平台。映射留在适配器；动态命令使用 `CommandContribution` 和图标 key。
+- `NavigationResult.CancelledByViewModel` 已不依赖 `WpfHostingEventIds`，取消事件编号保持 1101。上述导航与对话框声明已在独立 `net11.0` 项目编译通过，并未改变现有包的公开类型。
 
-真正绑定 WPF 类型（必须留在 C 层）：
+[跨宿主验证](framework-evolution-plan.md#d1-1-中立表示契约验证)中，同一报表模块只表达“选择格式、打开预览”。宿主区分对话框取消、调用方取消、离开被拒和技术失败。区域名、Owner 和控件只出现在 WPF 适配器里。业务专用接口先由消费方定义，不直接提升为框架公共 API。
+
+直接使用 WPF 类型或承担 WPF 专属职责的接口与实现（留在 C 层）：
 
 - `IWindowManager`（返回 `Window`）。
 - `IDialogService`（拥有者参数为 `Window`）。
 - `IRegion`（暴露 `FrameworkElement`）。
 - `IRegionManager`（注册 `ContentControl`）。
 - `IUiDispatcher`（`Dispatcher` 与 `DispatcherPriority`）。
-- `WpfHostingEventIds`（WPF 导航事件编号）。
+- `IWpfCommandSurface`、`IWpfInteractionPresenter`（窗口、菜单容器、快捷键及通知展示）。
+- `WpfHostingEventIds` 是 WPF 诊断目录，本身不是控件依赖。中立契约不应反向读取该目录。
 
 ### 编写规则
 
 1. A 层禁止出现 `System.Windows`、`Avalonia.*`、`Microsoft.Maui.*` 等 UI 命名空间；Abstractions 已用 `net11.0` 目标的条件编译排除 `Wpf/**`，新增核心代码继续遵守。
 2. C 层之间禁止互相引用；WPF / Avalonia / MAUI 适配器只允许引用 A、B 层。
 3. 插件的 UI 贡献只能是 B 层元数据，由 Shell 决定如何渲染；插件契约中不得出现具体 UI 类型。
-4. 主题描述放在 B 层，`ResourceDictionary` 等应用动作放在 C 层；`IResourceProvider` 属于 A 层。
+4. 主题 ID 等中立描述放在 B 层，资源地址映射、`ResourceDictionary` 等应用动作放在 C 层；`IResourceProvider` 属于 A 层。
 5. 平台能力（文件选择、剪贴板、原生对话框）必须经接口调用，ViewModel 不得直接引用 UI 框架 API。接口归属遵循「框架定义、Shell 或应用实现」，具体实现类不属于边界违规。
 
 `IWhiteboardFilePicker` + `NativeWhiteboardFilePicker` 已按这个模式工作：接口与实现都在应用层，由 DI 注入。当前形态成立；只有需要跨 Shell 复用该能力时，才把接口上移到 B 层，实现仍留在各自 Shell 或应用。
-6. 第二个 Shell 立项时的迁移顺序：先把 B 层契约从 `Abstractions/Wpf` 移到核心目标并改名 `IWpfUiContribution*` → `I*Contribution`；WPF 专属接口保留在 Shell 包；同一批次修改所有消费者，不保留两套契约。
+
+6. 迁移先验证无界面与 WPF 宿主共享同一业务模块，再调整最小契约集合。命名空间和程序集迁移需单独验证既有消费者和插件的类型身份，不能把批量改名作为中立化。
 
 ### 现在就做的三件事
 
 1. 增加架构测试（已落地）：`tests/Axinyp.AppFramework.Tests/ArchitectureBoundaryTests.cs` 与 `tests/WhiteBoard.Client.Tests/ArchitectureBoundaryTests.cs` 断言 A 层程序集不引用 PresentationFramework/WindowsBase/Avalonia/MAUI 及 Shell 适配器。
 2. 新代码按上表归位；核心逻辑（协调器、保存协议、DTO）不进 `Hosting.Wpf`。
-3. 非 WPF Shell 只记入预留，不提前实现；出现第二个真实消费者时再执行契约迁移和 Shell 适配器。
+3. 先用非 WPF 消费项目验证包依赖和契约可用性；第二套图形适配器等待真实需求。
 
 ## 为什么要有 Abstractions
 

@@ -1,0 +1,37 @@
+#nullable enable
+Axinyp.AppFramework.Extensions.HostApplicationBuilderExtensions
+Axinyp.AppFramework.Extensions.HostApplicationBuilderPluginExtensions
+Axinyp.AppFramework.Extensions.HostExtensions
+Axinyp.AppFramework.Extensions.HostingServiceCollectionExtensions
+Axinyp.AppFramework.Extensions.LocalizationServiceCollectionExtensions
+Axinyp.AppFramework.Extensions.ServiceProviderExtensions
+Axinyp.AppFramework.Extensions.SettingsServiceCollectionExtensions
+Axinyp.AppFramework.Modules.DuplicateModuleException
+Axinyp.AppFramework.Modules.DuplicateModuleException.DuplicateModuleException(System.Type! moduleType) -> void
+Axinyp.AppFramework.Modules.DuplicateModuleException.ModuleType.get -> System.Type!
+Axinyp.AppFramework.Modules.MissingModuleDependencyException
+Axinyp.AppFramework.Modules.MissingModuleDependencyException.DependencyType.get -> System.Type!
+Axinyp.AppFramework.Modules.MissingModuleDependencyException.MissingModuleDependencyException(System.Type! moduleType, System.Type! dependencyType) -> void
+Axinyp.AppFramework.Modules.MissingModuleDependencyException.ModuleType.get -> System.Type!
+Axinyp.AppFramework.Modules.ModuleDependencyCycleException
+Axinyp.AppFramework.Modules.ModuleDependencyCycleException.Cycle.get -> System.Collections.Generic.IReadOnlyList<System.Type!>!
+Axinyp.AppFramework.Modules.ModuleDependencyCycleException.ModuleDependencyCycleException(System.Collections.Generic.IReadOnlyList<System.Type!>! cycle) -> void
+Axinyp.AppFramework.Plugins.PluginDiscoveryOptions
+Axinyp.AppFramework.Plugins.PluginDiscoveryOptions.AdditionalSharedAssemblies.get -> System.Collections.Generic.IList<System.Reflection.Assembly!>!
+Axinyp.AppFramework.Plugins.PluginDiscoveryOptions.PluginDirectories.get -> System.Collections.Generic.IList<string!>!
+Axinyp.AppFramework.Plugins.PluginDiscoveryOptions.PluginDiscoveryOptions() -> void
+static Axinyp.AppFramework.Extensions.HostApplicationBuilderExtensions.AddModularHosting(this Microsoft.Extensions.Hosting.HostApplicationBuilder! builder) -> Microsoft.Extensions.Hosting.HostApplicationBuilder!
+static Axinyp.AppFramework.Extensions.HostApplicationBuilderExtensions.AddModule(this Microsoft.Extensions.Hosting.HostApplicationBuilder! builder, Axinyp.AppFramework.Abstractions.Modules.IModule! module) -> Microsoft.Extensions.Hosting.HostApplicationBuilder!
+static Axinyp.AppFramework.Extensions.HostApplicationBuilderExtensions.AddModule<TModule>(this Microsoft.Extensions.Hosting.HostApplicationBuilder! builder) -> Microsoft.Extensions.Hosting.HostApplicationBuilder!
+static Axinyp.AppFramework.Extensions.HostApplicationBuilderExtensions.BuildModularHost(this Microsoft.Extensions.Hosting.HostApplicationBuilder! builder) -> Microsoft.Extensions.Hosting.IHost!
+static Axinyp.AppFramework.Extensions.HostApplicationBuilderPluginExtensions.AddStartupPlugins(this Microsoft.Extensions.Hosting.HostApplicationBuilder! builder, System.Action<Axinyp.AppFramework.Plugins.PluginDiscoveryOptions!>! configure) -> Microsoft.Extensions.Hosting.HostApplicationBuilder!
+static Axinyp.AppFramework.Extensions.HostApplicationBuilderPluginExtensions.AddStartupPluginsFromDirectory(this Microsoft.Extensions.Hosting.HostApplicationBuilder! builder, string! pluginDirectory, System.Action<Axinyp.AppFramework.Plugins.PluginDiscoveryOptions!>? configure = null) -> Microsoft.Extensions.Hosting.HostApplicationBuilder!
+static Axinyp.AppFramework.Extensions.HostExtensions.StartModularHostAsync(this Microsoft.Extensions.Hosting.IHost! host, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+static Axinyp.AppFramework.Extensions.HostExtensions.StopModularHostAsync(this Microsoft.Extensions.Hosting.IHost! host, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+static Axinyp.AppFramework.Extensions.HostingServiceCollectionExtensions.AddModularHosting(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Axinyp.AppFramework.Extensions.HostingServiceCollectionExtensions.AddModule(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! configuration, Axinyp.AppFramework.Abstractions.Modules.IModule! module) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Axinyp.AppFramework.Extensions.HostingServiceCollectionExtensions.ValidateServiceLifetimes(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Collections.Generic.IReadOnlyList<string!>!
+static Axinyp.AppFramework.Extensions.LocalizationServiceCollectionExtensions.AddResxLocalization(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Axinyp.AppFramework.Abstractions.Localization.LocalizationOptions!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Axinyp.AppFramework.Extensions.ServiceProviderExtensions.StartModularHosting(this System.IServiceProvider! provider) -> System.IServiceProvider!
+static Axinyp.AppFramework.Extensions.ServiceProviderExtensions.StopModularHosting(this System.IServiceProvider! provider) -> System.IServiceProvider!
+static Axinyp.AppFramework.Extensions.SettingsServiceCollectionExtensions.AddJsonSettings(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Axinyp.AppFramework.Abstractions.Settings.SettingsStoreOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

@@ -16,6 +16,17 @@ jobs:
         with:
           dotnet-version: 11.0.x
 
+      - name: Check tracked public API baselines
+        shell: pwsh
+        run: |
+          $files = foreach ($project in 'Axinyp.AppFramework', 'Axinyp.AppFramework.Abstractions', 'Axinyp.AppFramework.Wpf') {
+            foreach ($stage in 'Shipped', 'Unshipped') {
+              "src/$project/PublicAPI.$stage.txt"
+              if ($project -eq 'Axinyp.AppFramework.Abstractions') { "src/$project/PublicAPI.$stage.Wpf.txt" }
+            }
+          }
+          git ls-files --error-unmatch -- @files
+
       - name: Restore framework
         run: dotnet restore Axinyp.AppFramework.slnx
 
@@ -93,8 +104,84 @@ jobs:
       - name: Build combined solution smoke
         run: dotnet build StellarDraw.slnx --no-restore --configuration Release
 
-      - name: Restore package-only consumer
-        run: dotnet restore consumer-smoke/consumer-smoke.csproj --configfile consumer-smoke/NuGet.Config
+      - name: Restore package-only consumer from fresh packages
+        shell: pwsh
+        run: |
+          $cache = Join-Path $env:RUNNER_TEMP ("axinyp-consumer-" + [guid]::NewGuid())
+          dotnet restore consumer-smoke/consumer-smoke.csproj --configfile consumer-smoke/NuGet.Config --packages $cache
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($id in 'Axinyp.AppFramework', 'Axinyp.AppFramework.Abstractions', 'Axinyp.AppFramework.Wpf') {
+            $restored = @(Get-ChildItem "$cache/$id" -Recurse -Filter '*.nupkg' -ErrorAction Stop)
+            if ($restored.Count -ne 1) { throw "Expected exactly one restored package for $id" }
+            $local = Get-FileHash "artifacts/packages/$($restored[0].Name)" -ErrorAction Stop
+            if ($local.Hash -ne (Get-FileHash $restored[0].FullName).Hash) {
+              throw "Consumer restored a different package: $id"
+            }
+          }
 
       - name: Build package-only consumer
         run: dotnet build consumer-smoke/consumer-smoke.csproj --no-restore --configuration Release
+
+  package-boundaries-windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Verify portable and Windows package consumers
+        shell: pwsh
+        run: ./tools/verify/package-boundaries.ps1 -OutputBundle "$env:RUNNER_TEMP/boundary-feed"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boundary-feed
+          path: ${{ runner.temp }}/boundary-feed
+          if-no-files-found: error
+          retention-days: 1
+
+  package-boundaries-linux:
+    needs: package-boundaries-windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: boundary-feed
+          path: ${{ runner.temp }}/boundary-feed
+      - name: Run portable consumers with the same packages and module
+        shell: pwsh
+        run: ./tools/verify/package-boundaries.ps1 -InputBundle "$env:RUNNER_TEMP/boundary-feed" -PortableOnly
+      - name: Test portable plugin paths and settings recovery
+        shell: pwsh
+        run: |
+          # Only the net11.0 test host runs. Restore also evaluates the multi-target contracts project.
+          dotnet test tests/Axinyp.AppFramework.Tests -c Release -f net11.0 -p:EnableWindowsTargeting=true `
+            --filter 'Suite=PortableFileSystem&Platform!=Windows' `
+            --results-directory "$env:RUNNER_TEMP" --logger 'trx;LogFileName=portable.trx'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $report = [xml](Get-Content "$env:RUNNER_TEMP/portable.trx" -Raw)
+          if ([int]$report.TestRun.ResultSummary.Counters.passed -eq 0) { throw 'No portable tests ran' }
+      - name: Test remaining portable Core behavior
+        shell: pwsh
+        run: |
+          dotnet test tests/Axinyp.AppFramework.Tests --no-build -c Release -f net11.0 -p:EnableWindowsTargeting=true `
+            --filter 'Suite!=PortableFileSystem&Platform!=Windows' `
+            --results-directory "$env:RUNNER_TEMP" --logger 'trx;LogFileName=core.trx'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $report = [xml](Get-Content "$env:RUNNER_TEMP/core.trx" -Raw)
+          if ([int]$report.TestRun.ResultSummary.Counters.passed -eq 0) { throw 'No Core tests ran' }
+      - name: Retain Linux test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-core-tests
+          path: |
+            ${{ runner.temp }}/portable.trx
+            ${{ runner.temp }}/core.trx
+          if-no-files-found: warn
+          retention-days: 7

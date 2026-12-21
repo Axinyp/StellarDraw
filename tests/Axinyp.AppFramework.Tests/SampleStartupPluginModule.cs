@@ -148,6 +148,8 @@ public sealed class SampleStartupPluginModule : IModule, IAsyncModuleLifecycle
                 IconKey: "marker", Shortcut: new("R")), async token =>
             {
                 File.AppendAllText(Marker("run.log"), "run");
+                if (File.Exists(Marker("nested-command.on")))
+                    await commands.ExecuteAsync("host.unload", token);
                 if (File.Exists(Marker("block-command.on")))
                 {
                     try { await Task.Delay(Timeout.Infinite, token); }

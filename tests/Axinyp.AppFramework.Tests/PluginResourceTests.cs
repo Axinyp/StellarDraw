@@ -6,6 +6,7 @@ using Axinyp.AppFramework.Extensions;
 
 namespace Axinyp.AppFramework.Tests;
 
+[Trait("Suite", "PortableFileSystem")]
 public sealed class PluginResourceTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"Axinyp-WpfHosting-Resources-{Guid.NewGuid():N}");
@@ -277,6 +278,71 @@ public sealed class PluginResourceTests : IDisposable
         Assert.Null(host.Services.GetService<IPluginResourceCatalog>());
     }
 
+    [Fact]
+    public void Provider_RejectsDirectoryReplacedByLinkAfterDiscovery()
+    {
+        var directory = CreateLoadablePluginDirectory("changed", "sample.changed",
+            """{ "logo": "assets/logo.png" }""", ("assets/logo.png", "original"));
+        using var host = Host.CreateApplicationBuilder().AddStartupPluginsFromDirectory(_root).BuildModularHost();
+        var provider = host.Services.GetRequiredService<IPluginResourceCatalog>().GetProvider("sample.changed")!;
+        var assets = Path.Combine(directory, "assets");
+        Directory.Move(assets, Path.Combine(directory, "original"));
+        Directory.CreateDirectory(_outside);
+        File.WriteAllText(Path.Combine(_outside, "logo.png"), "outside");
+        CreateDirectoryLinkOrJunction(assets, _outside);
+
+        Assert.False(provider.TryGetUri("logo", out _));
+        Assert.False(provider.TryOpenRead("logo", out _));
+        Directory.Delete(assets);
+        Directory.Move(Path.Combine(directory, "original"), assets);
+        Assert.True(provider.TryOpenRead("logo", out var stream));
+        using var reader = new StreamReader(stream);
+        Assert.Equal("original", reader.ReadToEnd());
+    }
+
+    [Fact]
+    public void Build_RejectsEntryAssemblyBehindDirectoryLink()
+    {
+        var directory = Directory.CreateDirectory(Path.Combine(_root, "linked-entry")).FullName;
+        Directory.CreateDirectory(_outside);
+        File.Copy(typeof(PluginResourceTests).Assembly.Location, Path.Combine(_outside, "entry.dll"));
+        CreateDirectoryLinkOrJunction(Path.Combine(directory, "bin"), _outside);
+        File.WriteAllText(Path.Combine(directory, "plugin.json"),
+            """{ "Id": "sample.entry", "Version": "1", "EntryAssembly": "bin/entry.dll", "Required": false }""");
+
+        var failure = BuildAndGetSingleFailure();
+        Assert.Equal(PluginLoadFailureKind.ManifestInvalid, failure.Kind);
+        Assert.Contains("链接", failure.Message);
+    }
+
+    [Fact]
+    public async Task LinkedPluginDirectory_IsRejectedByDiscoveryAndRuntime()
+    {
+        Directory.CreateDirectory(_root);
+        Directory.CreateDirectory(_outside);
+        var link = Path.Combine(_root, "alias");
+        using var host = Host.CreateApplicationBuilder().AddStartupPluginsFromDirectory(_root).BuildModularHost();
+        await host.StartAsync();
+        CreateDirectoryLinkOrJunction(link, _outside);
+        var result = await host.Services.GetRequiredService<IPluginLifecycleService>().LoadAsync(link);
+        Assert.Equal("path", result.FailureStage);
+        await host.StopAsync();
+
+        var builder = Host.CreateApplicationBuilder().AddStartupPluginsFromDirectory(_root);
+        var error = Assert.Throws<AggregateException>(() => builder.BuildModularHost());
+        Assert.Contains("链接", error.ToString());
+    }
+
+    [Fact]
+    public void Build_RejectsLinkedDiscoveryRootBeforeScanningChildren()
+    {
+        Directory.CreateDirectory(_outside);
+        CreateDirectoryLinkOrJunction(_root, _outside);
+        var builder = Host.CreateApplicationBuilder().AddStartupPluginsFromDirectory(_root);
+        var error = Assert.Throws<AggregateException>(() => builder.BuildModularHost());
+        Assert.Contains("链接", error.ToString());
+    }
+
     private PluginLoadFailure BuildAndGetSingleFailure()
     {
         var builder = Host.CreateApplicationBuilder();
@@ -295,8 +361,8 @@ public sealed class PluginResourceTests : IDisposable
             Directory.CreateSymbolicLink(linkPath, target);
             return;
         }
-        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException
-                                              or PlatformNotSupportedException)
+        catch (Exception exception) when (OperatingSystem.IsWindows() &&
+            exception is UnauthorizedAccessException or IOException or PlatformNotSupportedException)
         {
             // 符号链接在 Windows 需要特权；目录联接不需要，退化为联接以保证该用例真实执行。
         }
@@ -347,7 +413,10 @@ public sealed class PluginResourceTests : IDisposable
 
     public void Dispose()
     {
-        DeleteWithRetry(_root);
+        if (Directory.Exists(_root) && (File.GetAttributes(_root) & FileAttributes.ReparsePoint) != 0)
+            Directory.Delete(_root);
+        else
+            DeleteWithRetry(_root);
         DeleteWithRetry(_outside);
     }
 

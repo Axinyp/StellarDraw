@@ -86,7 +86,6 @@ internal sealed class JsonSettingsStore(SettingsStoreOptions options, IEnumerabl
         {
             if (_loaded) return;
             var path = options.GetFilePath();
-            if (!File.Exists(path)) { _loaded = true; return; }
             var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
             var version = 1;
             try
@@ -101,6 +100,12 @@ internal sealed class JsonSettingsStore(SettingsStoreOptions options, IEnumerabl
                 if (!root.TryGetProperty("values", out var items) || items.ValueKind != JsonValueKind.Object)
                     throw new JsonException();
                 foreach (var item in items.EnumerateObject()) values[item.Name] = item.Value.Clone();
+            }
+            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // File.Exists 也会为无权限或目录冲突返回 false。只有明确缺失才可初始化为空。
+                _loaded = true;
+                return;
             }
             catch (JsonException)
             {

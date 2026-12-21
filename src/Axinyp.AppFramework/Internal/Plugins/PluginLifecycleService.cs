@@ -120,6 +120,13 @@ internal sealed class PluginLifecycleService(
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
+        // 必须先于写门闩检查：并发卸载可能已持有门闩，正在等待此回调返回。
+        ThrowIfDisposed();
+        cancellationToken.ThrowIfCancellationRequested();
+        if (startupState.RuntimeAccess.IsOpen && !hostStopping.IsCancellationRequested &&
+            hostServices.GetRequiredService<CollaborationHub>().IsExecuting(pluginId))
+            return new PluginUnloadResult(pluginId, PluginUnloadConclusion.Failed, "self-wait", null,
+                "当前协作回调仍在使用该插件，请在回调返回后再卸载。");
         if (!await TryEnterWriteAsync(cancellationToken).ConfigureAwait(false))
             return new PluginUnloadResult(pluginId, PluginUnloadConclusion.Failed, HostStateStage, null, HostStateMessage);
         try
@@ -217,7 +224,7 @@ internal sealed class PluginLifecycleService(
                 $"插件目录 {directory} 已装载，不能重复装载。");
 
         if (_unloads.Values.Any(record => record.Conclusion != PluginUnloadConclusion.Released
-                && string.Equals(record.Directory, directory, StringComparison.OrdinalIgnoreCase)))
+                && PluginPaths.SameDirectory(record.Directory, directory)))
             return Failure(expectedId, RestartStage, null, RestartMessage);
 
         StartupPluginLoadHandle handle;
@@ -354,6 +361,10 @@ internal sealed class PluginLifecycleService(
         var references = CaptureReferences(plugin.Handle);
         var (failures, firstFailureStage) = await ExecuteUnloadAsync(plugin).ConfigureAwait(false);
         lock (_sync) _loaded.Remove(descriptor.Id);
+
+        // 异步排空后，await 的续体可能内联在插件停止/释放栈上。切离该栈再做弱引用检查，
+        // 避免框架自己的临时引用干扰回收结论；不增加 GC 轮数，也不放宽 Released 条件。
+        if (failures is null) await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
 
         // 清理无异常不代表 ALC 已回收。只有最终验证结论能授予重装许可。
         var result = failures is null
@@ -566,7 +577,7 @@ internal sealed class PluginLifecycleService(
     {
         foreach (var plugin in _loaded.Values)
         {
-            if (string.Equals(plugin.Handle.Descriptor.Directory, directory, StringComparison.OrdinalIgnoreCase))
+            if (PluginPaths.SameDirectory(plugin.Handle.Descriptor.Directory, directory))
                 return plugin;
         }
         return null;
@@ -578,7 +589,7 @@ internal sealed class PluginLifecycleService(
         message = null;
         try
         {
-            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            var full = PluginPaths.Normalize(path);
             if (!Directory.Exists(full))
             {
                 message = $"插件目录不存在：{full}";
@@ -587,10 +598,15 @@ internal sealed class PluginLifecycleService(
 
             var parent = Path.GetDirectoryName(full);
             if (parent is null || !startupState.DiscoveryOptions.PluginDirectories.Any(root =>
-                    string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)), parent,
-                        StringComparison.OrdinalIgnoreCase)))
+                    PluginPaths.SameDirectory(root, parent)))
             {
                 message = "插件目录必须位于已配置的插件根目录下。";
+                return false;
+            }
+
+            if (!PluginPaths.IsPluginDirectory(full))
+            {
+                message = "插件根目录和插件目录不能是链接或无法验证的目录。";
                 return false;
             }
 

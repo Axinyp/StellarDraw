@@ -7,6 +7,54 @@ public sealed class CollaborationTests
     private static IHost Build() => Host.CreateApplicationBuilder().AddModularHosting().BuildModularHost();
 
     [Fact]
+    public async Task Command_RejectsOwnHostStopBeforeShutdownButAllowsAnotherHost()
+    {
+        using var host = Build();
+        using var other = Build();
+        await host.StartAsync();
+        await other.StartAsync();
+        var commands = host.Services.GetRequiredService<ICommandRegistry>();
+        using var command = commands.Register(new("stop", "Stop"), async _ =>
+        {
+            await Task.Yield();
+            await other.StopAsync();
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                Task.Run(host.Dispose).WaitAsync(TimeSpan.FromSeconds(3)));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await ((IAsyncDisposable)host).DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3)));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await host.StopModularHostAsync().WaitAsync(TimeSpan.FromSeconds(3)));
+        });
+        Assert.True(await commands.ExecuteAsync("stop"));
+        Assert.False(host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.IsCancellationRequested);
+        Assert.True(other.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped.IsCancellationRequested);
+        Assert.True(commands.CanExecute("stop"));
+        await host.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task BackgroundTask_FinishedLeaseDoesNotBlockLaterStopInCapturedContext()
+    {
+        using var host = Build();
+        await host.StartAsync();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task? later = null;
+        await host.Services.GetRequiredService<IBackgroundTasks>().RunAsync("queue", async _ =>
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await host.StopAsync().WaitAsync(TimeSpan.FromSeconds(3)));
+            later = Task.Run(async () =>
+            {
+                await release.Task;
+                await host.StopAsync();
+            });
+        });
+        release.SetResult();
+        await later!.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped.IsCancellationRequested);
+    }
+
+    [Fact]
     public async Task BareServiceCollection_ResolvesSharedServicesWithoutLogging()
     {
         using var services = new ServiceCollection().AddModularHosting().BuildServiceProvider();

@@ -57,6 +57,7 @@ public sealed class NavigationServiceTests
             Assert.True(result.Cancelled);
             Assert.Equal(NavigationFailureKind.Cancelled, result.FailureKind);
             Assert.Equal("navigation.cancelled", result.DiagnosticCode);
+            Assert.Equal(1101, result.EventId);
             Assert.Equal(WpfHostingEventIds.NavigationCancelled.Id, result.EventId);
             Assert.Same(guarded, host.Content);
             var log = Assert.Single(loggerProvider.Entries, entry =>

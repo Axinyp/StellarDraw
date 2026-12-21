@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(ProbeFramework)</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants Condition="'$(PackageUnderTest)' != 'Axinyp.AppFramework.Abstractions'">$(DefineConstants);WITH_HOST</DefineConstants>
+    <UseWPF Condition="'$(PackageUnderTest)' == 'Axinyp.AppFramework.Wpf'">true</UseWPF>
+    <DefineConstants Condition="'$(UseWPF)' == 'true'">$(DefineConstants);WPF_ADAPTER</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="$(PackageUnderTest)" Version="[$(ProbeVersion)]" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PackageUnderTest)' != 'Axinyp.AppFramework.Abstractions'">
+    <Reference Include="SharedModule" HintPath="../feed/SharedModule.dll" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PackageUnderTest)' == 'Axinyp.AppFramework.Abstractions'">
+    <Compile Remove="HostProbe.cs;LinuxSettingsProbe.cs;*Presentation.cs" />
+  </ItemGroup>
+</Project>
